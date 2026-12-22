@@ -1,0 +1,5092 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>컴투스프로야구 V26 - 리얼 매치</title>
+  <style>
+    /* ===== 기본 리셋 및 테마 토큰 ===== */
+    :root {
+      --bg-dark: #07111f;
+      --panel-bg: rgba(8, 18, 34, 0.86);
+      --panel-border: rgba(255, 255, 255, 0.16);
+      --accent-gold: #fbbf24;
+      --accent-red: #ef4444;
+      --accent-blue: #38bdf8;
+      --accent-green: #22c55e;
+      --accent-orange: #f97316;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.52);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Inter", system-ui, sans-serif;
+    }
+
+    /* ===== 게임 래퍼 및 캔버스 ===== */
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      min-height: 100vh;
+      overflow: hidden;
+      background: #0a1830;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* ===== 상단 HUD (스코어보드 / 우측 정보) ===== */
+    #hud-top {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .score-bug {
+      display: flex;
+      align-items: stretch;
+      background: linear-gradient(180deg, rgba(13, 27, 50, 0.94), rgba(6, 14, 28, 0.94));
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow-lg);
+      pointer-events: auto;
+      backdrop-filter: blur(8px);
+    }
+
+    .score-teams {
+      display: flex;
+      flex-direction: column;
+      min-width: 106px;
+    }
+
+    .team-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 10px;
+      font-size: 13px;
+      font-weight: 800;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .team-row:last-child {
+      border-bottom: none;
+    }
+
+    .team-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .team-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+    }
+
+    .team-score {
+      font-variant-numeric: tabular-nums;
+      font-size: 15px;
+      color: var(--accent-gold);
+      min-width: 18px;
+      text-align: right;
+    }
+
+    .score-meta {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 4px 10px;
+      border-left: 1px solid rgba(255, 255, 255, 0.1);
+      min-width: 68px;
+      gap: 3px;
+    }
+
+    .inning-txt {
+      font-size: 12px;
+      font-weight: 800;
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+
+    .bso-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .bso-row {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .bso-label {
+      width: 10px;
+      color: #94a3b8;
+      font-weight: 900;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .dot.on-b { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+    .dot.on-s { background: #facc15; box-shadow: 0 0 6px #facc15; }
+    .dot.on-o { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+
+    .base-diamond-box {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 9px;
+      border-left: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .mini-diamond {
+      position: relative;
+      width: 34px;
+      height: 30px;
+    }
+
+    .m-base {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      transform: rotate(45deg);
+      border-radius: 2px;
+      transition: all 0.18s ease;
+    }
+
+    .m-base.on {
+      background: var(--accent-gold);
+      border-color: #fff;
+      box-shadow: 0 0 8px rgba(251, 191, 36, 0.9);
+    }
+
+    .m-b2 { top: 2px; left: 12px; }
+    .m-b3 { top: 13px; left: 2px; }
+    .m-b1 { top: 13px; left: 22px; }
+
+    /* ===== 상단 중앙: 매치업 / 런다운 텐션 HUD ===== */
+    #matchup-pill {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: rgba(8, 18, 34, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 5px 12px;
+      box-shadow: var(--shadow-lg);
+      max-width: 36vw;
+      backdrop-filter: blur(8px);
+    }
+
+    .matchup-line {
+      font-size: 12px;
+      font-weight: 700;
+      color: #f1f5f9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .comm-line {
+      font-size: 11px;
+      color: #93c5fd;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    #rundown-hud {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      min-width: 220px;
+      background: linear-gradient(180deg, rgba(124, 45, 18, 0.94), rgba(67, 20, 7, 0.94));
+      border: 2px solid #fb923c;
+      border-radius: 14px;
+      padding: 6px 14px;
+      box-shadow: 0 0 22px rgba(249, 115, 22, 0.55);
+      animation: rdPulse 0.75s ease-in-out infinite alternate;
+    }
+
+    @keyframes rdPulse {
+      from { border-color: #fb923c; box-shadow: 0 0 14px rgba(249, 115, 22, 0.45); }
+      to { border-color: #fde047; box-shadow: 0 0 24px rgba(250, 204, 21, 0.75); }
+    }
+
+    #rundown-hud.active {
+      display: flex;
+    }
+
+    .rd-title {
+      font-size: 13px;
+      font-weight: 900;
+      color: #fef08a;
+      letter-spacing: 0.4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .rd-stats {
+      display: flex;
+      gap: 10px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #ffedd5;
+    }
+
+    .rd-meter {
+      width: 100%;
+      height: 7px;
+      background: rgba(0, 0, 0, 0.45);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .rd-meter-fill {
+      height: 100%;
+      width: 50%;
+      background: linear-gradient(90deg, #22c55e, #facc15, #ef4444);
+      transition: width 0.08s linear;
+    }
+
+    /* ===== 상단 우측: 컨트롤 버튼 + 타구 정보 카드 ===== */
+    .hud-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .icon-btns {
+      display: flex;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .mini-btn {
+      background: rgba(10, 22, 42, 0.9);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 9px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s, background 0.15s;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    .mini-btn:hover { background: rgba(30, 58, 108, 0.95); }
+    .mini-btn:active { transform: scale(0.95); }
+
+    /* 우측 상단 타구 정보 칸 (투수/포수 시야 절대 방해 안 함) */
+    #batted-info {
+      display: none;
+      background: linear-gradient(180deg, rgba(12, 24, 48, 0.94), rgba(5, 13, 28, 0.94));
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      border-radius: 12px;
+      padding: 7px 12px;
+      min-width: 148px;
+      box-shadow: var(--shadow-lg);
+      backdrop-filter: blur(8px);
+    }
+
+    #batted-info.show {
+      display: block;
+    }
+
+    .bi-head {
+      font-size: 11px;
+      font-weight: 900;
+      color: var(--accent-gold);
+      margin-bottom: 4px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      padding-bottom: 3px;
+    }
+
+    .bi-grid {
+      display: grid;
+      grid-template-columns: auto auto;
+      gap: 2px 10px;
+      font-size: 11.5px;
+    }
+
+    .bi-k { color: #94a3b8; font-weight: 600; }
+    .bi-v { color: #f8fafc; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+
+    /* ===== 우측 하단 2.2x ABS 미니 리플레이 카드 ===== */
+    #abs-card {
+      position: absolute;
+      right: 10px;
+      bottom: 126px;
+      width: 118px;
+      background: rgba(7, 16, 32, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 12px;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      box-shadow: var(--shadow-lg);
+      z-index: 18;
+      pointer-events: none;
+      backdrop-filter: blur(6px);
+    }
+
+    #abs-card.hidden { display: none; }
+
+    .abs-title {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 800;
+      color: #7dd3fc;
+    }
+
+    #abs-canvas {
+      width: 102px;
+      height: 112px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .abs-result {
+      font-size: 11px;
+      font-weight: 800;
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+
+    /* ===== 투수 체력바 (좌측 하단) ===== */
+    #stamina-card {
+      position: absolute;
+      left: 10px;
+      bottom: 126px;
+      width: 136px;
+      background: rgba(8, 18, 34, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 11px;
+      padding: 6px 9px;
+      z-index: 18;
+      pointer-events: auto;
+      box-shadow: var(--shadow-lg);
+      backdrop-filter: blur(6px);
+    }
+
+    #stamina-card.hidden { display: none; }
+
+    .stam-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .stam-bar {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+      margin-bottom: 5px;
+    }
+
+    .stam-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #22c55e, #84cc16);
+      transition: width 0.25s ease;
+    }
+
+    /* ===== 중앙 팝업 텍스트 ===== */
+    #popup-banner {
+      position: absolute;
+      top: 23%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.92);
+      text-align: center;
+      pointer-events: none;
+      z-index: 30;
+      opacity: 0;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+
+    #popup-banner.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    .pop-main {
+      font-size: clamp(26px, 5.2vw, 48px);
+      font-weight: 900;
+      text-shadow: 0 4px 18px rgba(0, 0, 0, 0.9), 0 0 2px #000;
+      letter-spacing: -0.5px;
+      white-space: nowrap;
+    }
+
+    .pop-sub {
+      font-size: clamp(13px, 2.2vw, 18px);
+      font-weight: 800;
+      color: #f8fafc;
+      background: rgba(0, 0, 0, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 999px;
+      padding: 3px 14px;
+      margin-top: 4px;
+      display: inline-block;
+    }
+
+    /* ===== 하단 컨트롤 도크 ===== */
+    #bottom-dock {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      min-height: 108px;
+      padding: 8px 10px max(10px, env(safe-area-inset-bottom));
+      background: linear-gradient(180deg, rgba(6, 13, 25, 0.0) 0%, rgba(6, 13, 25, 0.88) 28%, rgba(4, 9, 19, 0.96) 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 7px;
+      z-index: 22;
+      pointer-events: none;
+    }
+
+    .dock-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 7px;
+      pointer-events: auto;
+      max-width: 960px;
+      width: 100%;
+    }
+
+    /* 투구 제구 게이지 바 */
+    #pitch-gauge-wrap {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      background: rgba(8, 18, 34, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      padding: 4px 12px;
+      width: min(320px, 86vw);
+      pointer-events: auto;
+    }
+
+    #pitch-gauge-wrap.show { display: flex; }
+
+    .gauge-track {
+      position: relative;
+      flex: 1;
+      height: 12px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ef4444 0%, #f59e0b 26%, #22c55e 45%, #86efac 50%, #22c55e 55%, #f59e0b 74%, #ef4444 100%);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+
+    .gauge-marker {
+      position: absolute;
+      top: -2px;
+      bottom: -2px;
+      width: 5px;
+      background: #fff;
+      border-radius: 3px;
+      box-shadow: 0 0 8px #fff;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    /* 구종 칩 */
+    .pitch-chip {
+      background: rgba(15, 31, 58, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 10px;
+      padding: 6px 10px;
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 68px;
+      transition: all 0.14s ease;
+    }
+
+    .pitch-chip span {
+      font-size: 10px;
+      font-weight: 600;
+      color: #93c5fd;
+    }
+
+    .pitch-chip.active {
+      background: linear-gradient(180deg, #2563eb, #1d4ed8);
+      border-color: #93c5fd;
+      color: #fff;
+      box-shadow: 0 0 12px rgba(59, 130, 246, 0.6);
+      transform: translateY(-1px);
+    }
+
+    /* 액션 게임 버튼 */
+    .g-btn {
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-size: 13.5px;
+      font-weight: 900;
+      color: #fff;
+      cursor: pointer;
+      background: linear-gradient(180deg, #334155, #1e293b);
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.45), 0 8px 18px rgba(0, 0, 0, 0.35);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-height: 44px;
+      touch-action: manipulation;
+    }
+
+    .g-btn:hover { filter: brightness(1.08); }
+    .g-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+    }
+
+    .g-btn.primary {
+      background: linear-gradient(180deg, #ef4444, #b91c1c);
+      border-color: #fca5a5;
+      min-width: 128px;
+    }
+
+    .g-btn.blue {
+      background: linear-gradient(180deg, #0ea5e9, #0369a1);
+      border-color: #bae6fd;
+    }
+
+    .g-btn.gold {
+      background: linear-gradient(180deg, #f59e0b, #b45309);
+      border-color: #fde68a;
+    }
+
+    .g-btn.green {
+      background: linear-gradient(180deg, #22c55e, #15803d);
+      border-color: #bbf7d0;
+    }
+
+    .g-btn.orange {
+      background: linear-gradient(180deg, #f97316, #c2410c);
+      border-color: #fed7aa;
+    }
+
+    .g-btn.sm {
+      padding: 7px 11px;
+      font-size: 12px;
+      min-height: 36px;
+      border-radius: 10px;
+    }
+
+    .g-btn.active-toggle {
+      outline: 2px solid #fde047;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.65);
+    }
+
+    .kbd {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: rgba(0, 0, 0, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fde047;
+    }
+
+    /* ===== 모달 공통 (타이틀 / 경기 종료 / 투수 교체) ===== */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 25%, rgba(15, 36, 72, 0.86), rgba(4, 9, 18, 0.96));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      z-index: 50;
+      backdrop-filter: blur(8px);
+      overflow-y: auto;
+    }
+
+    .overlay.hidden { display: none; }
+
+    .modal-card {
+      width: min(560px, 100%);
+      background: linear-gradient(180deg, rgba(16, 32, 58, 0.96), rgba(8, 17, 34, 0.98));
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      max-height: 92dvh;
+      overflow-y: auto;
+    }
+
+    .brand-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: #0b1322;
+      background: linear-gradient(90deg, #fde047, #f59e0b);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .modal-title {
+      font-size: clamp(22px, 4.5vw, 30px);
+      font-weight: 900;
+      line-height: 1.2;
+      margin-bottom: 6px;
+    }
+
+    .modal-sub {
+      font-size: 12.5px;
+      color: #94a3b8;
+      margin-bottom: 14px;
+      line-height: 1.45;
+    }
+
+    .setup-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-group label {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #cbd5e1;
+    }
+
+    .field-group select {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: #0f1e36;
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 700;
+      outline: none;
+    }
+
+    .info-box {
+      background: rgba(249, 115, 22, 0.12);
+      border: 1px solid rgba(251, 146, 60, 0.45);
+      border-radius: 12px;
+      padding: 9px 12px;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: #ffedd5;
+      margin-bottom: 14px;
+    }
+
+    .info-box strong { color: #fde047; }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    /* 박스스코어 표 */
+    .box-table-wrap {
+      overflow-x: auto;
+      margin: 12px 0;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    table.box-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .box-table th, .box-table td {
+      padding: 6px 5px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .box-table th {
+      background: rgba(255, 255, 255, 0.08);
+      color: #cbd5e1;
+      font-weight: 800;
+    }
+
+    .box-table td.team-name-cell {
+      text-align: left;
+      padding-left: 8px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .box-table td.tot-r {
+      color: var(--accent-gold);
+      font-weight: 900;
+    }
+
+    /* 투수 교체 카드 리스트 */
+    .bullpen-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 10px 0 14px;
+    }
+
+    .bp-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s;
+    }
+
+    .bp-item:hover { background: rgba(56, 189, 248, 0.16); border-color: #38bdf8; }
+    .bp-item.used { opacity: 0.45; pointer-events: none; }
+
+    /* ===== 반응형 모바일 보정 ===== */
+    @media (max-width: 640px) {
+      #hud-top { top: 6px; left: 6px; right: 6px; gap: 4px; }
+      .score-teams { min-width: 82px; }
+      .team-row { padding: 3px 7px; font-size: 11.5px; }
+      .team-score { font-size: 13px; }
+      .score-meta { padding: 3px 6px; min-width: 56px; }
+      .base-diamond-box { padding: 3px 5px; }
+      #matchup-pill { display: none; }
+      #rundown-hud {
+        position: fixed;
+        top: 64px;
+        left: 50%;
+        transform: translateX(-50%);
+        min-width: 240px;
+      }
+      #abs-card { width: 92px; bottom: 118px; right: 6px; padding: 4px; }
+      #abs-canvas { width: 82px; height: 90px; }
+      #stamina-card { width: 112px; bottom: 118px; left: 6px; padding: 5px 7px; }
+      #batted-info { min-width: 124px; padding: 5px 8px; }
+      .g-btn { padding: 8px 11px; font-size: 12px; min-height: 40px; }
+      .g-btn.primary { min-width: 102px; }
+      .pitch-chip { min-width: 58px; padding: 5px 6px; font-size: 11px; }
+      .setup-grid { grid-template-columns: 1fr; }
+    }
+  
+    /* ===== 비주얼 업데이트: 야간 구장 ===== */
+    #game-canvas { filter: saturate(1.18) contrast(1.06); }
+    #fx { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:10;
+      background:radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(2,6,16,.55)); }
+    .g-btn { border-radius:8px; box-shadow:0 4px 0 rgba(0,0,0,.45); transition:transform .06s; }
+    .g-btn:active { transform:translateY(3px); box-shadow:0 1px 0 rgba(0,0,0,.45); }
+    .score-bug { border:2px solid #fbbf24; border-radius:6px; }
+    .team-score, .pop-main, .modal-title { font-family:"Black Han Sans", sans-serif; }
+    #popup-banner.show .pop-main { animation:slam .38s cubic-bezier(.2,1.6,.4,1); text-shadow:0 4px 0 #000, 0 0 28px currentColor; }
+    @keyframes slam { from { transform:scale(2.6) skewX(-12deg); opacity:0; } }
+    .screen { position:absolute; inset:0; z-index:100; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:20px; overflow:auto;
+      background:radial-gradient(circle at 12% 8%, rgba(255,250,220,.5), transparent 26%), radial-gradient(circle at 88% 8%, rgba(255,250,220,.5), transparent 26%),
+      linear-gradient(#050b18 0 58%, #14532d 58% 100%); }
+    .screen[hidden] { display:none; }
+    .screen h1 { font:400 clamp(56px,15vw,132px)/1 "Black Han Sans", sans-serif; color:#fbbf24; text-shadow:0 6px 0 #7c2d12, 0 0 40px rgba(251,191,36,.45); transform:skewX(-7deg); text-align:center; }
+    .screen h2 { font:400 36px "Black Han Sans", sans-serif; color:#fbbf24; }
+    .screen .g-btn { min-width:220px; font-size:17px; padding:13px; }
+    #nick { padding:11px; width:220px; border-radius:8px; border:2px solid #fbbf24; background:#050b18; color:#fff; text-align:center; font-size:15px; user-select:text; }
+    #rank-table { border-collapse:collapse; width:min(520px,100%); background:rgba(5,11,24,.9); font-variant-numeric:tabular-nums; }
+    #rank-table th, #rank-table td { padding:9px 6px; text-align:center; border-bottom:1px solid #ffffff22; }
+    #rank-table tr:nth-child(2) td { color:#fbbf24; font-weight:800; }
+  </style>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="app">
+    <!-- 메인 실시간 게임 캔버스 -->
+    <canvas id="game-canvas"></canvas>
+    <canvas id="fx" aria-hidden="true"></canvas>
+    <div class="screen" id="splash">
+      <h1>리얼 매치</h1>
+      <p>V26 · 1v1 야구 승부</p>
+      <input id="nick" maxlength="10" placeholder="닉네임" aria-label="닉네임">
+      <button class="g-btn primary" id="btn-play" type="button">게임 시작</button>
+      <button class="g-btn" id="btn-rank" type="button">리더보드</button>
+    </div>
+    <div class="screen" id="ranking" hidden>
+      <h2>리더보드</h2>
+      <table id="rank-table"></table>
+      <p>이 브라우저에 저장된 기록이에요. 승점: 쉬움 1, 보통 2, 어려움·온라인 3, 무승부 1</p>
+      <button class="g-btn" id="btn-rank-close" type="button">타이틀로</button>
+    </div>
+
+    <!-- 상단 HUD -->
+    <div id="hud-top">
+      <div class="score-bug">
+        <div class="score-teams">
+          <div class="team-row">
+            <span class="team-badge"><span class="team-dot" id="dot-away"></span><span id="name-away">LG</span></span>
+            <span class="team-score" id="score-away">0</span>
+          </div>
+          <div class="team-row">
+            <span class="team-badge"><span class="team-dot" id="dot-home"></span><span id="name-home">삼성</span></span>
+            <span class="team-score" id="score-home">0</span>
+          </div>
+        </div>
+        <div class="score-meta">
+          <div class="inning-txt" id="inning-txt">1회 초 ▲</div>
+          <div class="bso-wrap">
+            <div class="bso-row"><span class="bso-label">B</span><span class="dot" id="b1"></span><span class="dot" id="b2"></span><span class="dot" id="b3"></span></div>
+            <div class="bso-row"><span class="bso-label">S</span><span class="dot" id="s1"></span><span class="dot" id="s2"></span></div>
+            <div class="bso-row"><span class="bso-label">O</span><span class="dot" id="o1"></span><span class="dot" id="o2"></span></div>
+          </div>
+        </div>
+        <div class="base-diamond-box">
+          <div class="mini-diamond">
+            <div class="m-base m-b2" id="mb-2"></div>
+            <div class="m-base m-b3" id="mb-3"></div>
+            <div class="m-base m-b1" id="mb-1"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 중앙 매치업 / 런다운 텐션 HUD -->
+      <div>
+        <div id="matchup-pill">
+          <div class="matchup-line" id="matchup-line">경기 준비 중</div>
+          <div class="comm-line" id="comm-line">ABS 자동투구판정시스템 가동</div>
+        </div>
+        <div id="rundown-hud">
+          <div class="rd-title">⚡ 런다운 협살! <span id="rd-lane">1↔2루</span></div>
+          <div class="rd-stats">
+            <span id="rd-dist">추격 거리 4.2m</span>
+            <span id="rd-toss">토스 0회</span>
+            <span id="rd-role">공격</span>
+          </div>
+          <div class="rd-meter"><div class="rd-meter-fill" id="rd-meter-fill"></div></div>
+        </div>
+      </div>
+
+      <!-- 우측 상단 버튼 & 타구 정보 카드 (투수/포수 시야 방해 금지) -->
+      <div class="hud-right">
+        <div class="icon-btns">
+          <button class="mini-btn" id="btn-mute" type="button">🔊 음향</button>
+          <button class="mini-btn" id="btn-menu" type="button">메뉴</button>
+        </div>
+        <div id="batted-info">
+          <div class="bi-head" id="bi-head">타구 트래킹</div>
+          <div class="bi-grid">
+            <span class="bi-k">타구속도</span><span class="bi-v" id="bi-ev">-</span>
+            <span class="bi-k">발사각</span><span class="bi-v" id="bi-la">-</span>
+            <span class="bi-k">예상 비거리</span><span class="bi-v" id="bi-dist">-</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 좌측 하단 투수 체력 카드 -->
+    <div id="stamina-card" class="hidden">
+      <div class="stam-top">
+        <span id="stam-name">투수</span>
+        <span id="stam-val">100%</span>
+      </div>
+      <div class="stam-bar"><div class="stam-fill" id="stam-fill"></div></div>
+      <button class="g-btn sm blue" id="btn-bullpen" type="button" style="width:100%;">투수 교체</button>
+    </div>
+
+    <!-- 우측 하단 2.2x ABS 미니 리플레이 카드 -->
+    <div id="abs-card" class="hidden">
+      <div class="abs-title"><span>ABS 2.2×</span><span id="abs-spd">-</span></div>
+      <canvas id="abs-canvas" width="102" height="112"></canvas>
+      <div class="abs-result" id="abs-result">판정 대기</div>
+    </div>
+
+    <!-- 중앙 연출 팝업 -->
+    <div id="popup-banner">
+      <div class="pop-main" id="pop-main"></div>
+      <div class="pop-sub" id="pop-sub"></div>
+    </div>
+
+    <!-- 하단 컨트롤 도크 -->
+    <div id="bottom-dock">
+      <div id="pitch-gauge-wrap">
+        <span style="font-size:11px;font-weight:800;color:#fde047;">제구</span>
+        <div class="gauge-track"><div class="gauge-marker" id="gauge-marker"></div></div>
+        <span id="gauge-spd" style="font-size:11px;font-weight:800;min-width:44px;text-align:right;">148</span>
+      </div>
+      <div class="dock-row" id="dock-secondary"></div>
+      <div class="dock-row" id="dock-primary"></div>
+    </div>
+
+    <!-- 타이틀 / 팀 선택 모달 (별도 런다운 연습 버튼 없이 정규 경기 집중) -->
+    <div class="overlay" id="title-overlay">
+      <div class="modal-card">
+        <div class="brand-tag">2026 KBO REAL MATCH</div>
+        <div class="modal-title">컴투스프로야구 V26 - 리얼 매치</div>
+        <div class="modal-sub">클래식 중계 시점 · 2026 공식 축소 ABS 존 · 실시간 주루/수비/런다운</div>
+
+        <div class="setup-grid">
+          <div class="field-group">
+            <label for="sel-my-team">내 팀 선택</label>
+            <select id="sel-my-team"></select>
+          </div>
+          <div class="field-group">
+            <label for="sel-opp-team">상대 팀 선택</label>
+            <select id="sel-opp-team"></select>
+          </div>
+          <div class="field-group">
+            <label for="sel-side">선공 / 후공</label>
+            <select id="sel-side">
+              <option value="home">홈 (말 공격 · 초 수비)</option>
+              <option value="away">원정 (초 공격 · 말 수비)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="sel-innings">경기 이닝</label>
+            <select id="sel-innings">
+              <option value="3" selected>3이닝 (스피드 매치)</option>
+              <option value="6">6이닝</option>
+              <option value="9">9이닝 (정규)</option>
+            </select>
+          </div>
+          <div class="field-group" style="grid-column: 1 / -1;">
+            <label for="sel-diff">AI 난이도</label>
+            <select id="sel-diff">
+              <option value="easy">쉬움 (입문)</option>
+              <option value="normal" selected>보통 (리얼)</option>
+              <option value="hard">어려움 (프로)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="info-box">
+          <strong>실전 런다운(협살) 발동 안내</strong><br />
+          • <strong>공격</strong>: 주자 출루 후 <strong>도루 [E] · 더블스틸 [R]</strong> 또는 타구 후 루 사이에서 <strong>정지 [←] · 역주행 [↓]</strong> 중 걸리면 즉시 런다운 시작!<br />
+          • <strong>수비</strong>: 주자 출루 시 <strong>견제구 [P]</strong> 또는 AI 도루/주루 경합 중 태그 시 즉시 런다운 시작! (토스 3회 이상 시 악송구 실책 확률 상승)<br />
+          • <strong>타격/수비</strong>: 마우스 드래그 또는 방향키 조준 · <strong>[SPACE]</strong> 스윙/투구/송구 · <strong>[B]</strong> 번트
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0;">
+          <button class="g-btn blue" id="btn-host" type="button">온라인 방 만들기</button>
+          <input id="room-code" maxlength="6" placeholder="방 코드" aria-label="방 코드" style="width:110px;padding:8px;border-radius:8px;text-transform:uppercase;user-select:text;">
+          <button class="g-btn green" id="btn-join" type="button">참가하기</button>
+          <div id="net-status" role="status" style="width:100%;text-align:center;user-select:text;">혼자 하려면 ‘경기 시작’ (AI 대전)</div>
+        </div>
+        <div class="modal-actions">
+          <button class="g-btn" id="btn-splash" type="button">타이틀로</button>
+          <button class="g-btn primary" id="btn-start" type="button" style="min-width:180px;font-size:15px;">⚾ 경기 시작</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 투수 교체 모달 -->
+    <div class="overlay hidden" id="bullpen-overlay">
+      <div class="modal-card" style="width:min(420px,100%);">
+        <div class="modal-title" style="font-size:20px;">불펜 투수 교체</div>
+        <div class="modal-sub">마운드에 올릴 투수를 선택하세요. 교체 후에는 되돌릴 수 없습니다.</div>
+        <div class="bullpen-list" id="bullpen-list"></div>
+        <div class="modal-actions">
+          <button class="g-btn sm" id="btn-bp-close" type="button">닫기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 경기 종료 결과 모달 -->
+    <div class="overlay hidden" id="gameover-overlay">
+      <div class="modal-card">
+        <div class="brand-tag" id="go-badge">MATCH RESULT</div>
+        <div class="modal-title" id="go-title">경기 종료</div>
+        <div class="modal-sub" id="go-sub">수고하셨습니다!</div>
+        <div class="box-table-wrap">
+          <table class="box-table" id="box-table"></table>
+        </div>
+        <div class="modal-actions">
+          <button class="g-btn primary" id="btn-rematch" type="button">다시 경기</button>
+          <button class="g-btn" id="btn-to-title" type="button">팀 선택으로</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script>
+  (() => {
+    'use strict';
+
+    // ===== 1. 상수 및 물리/규격 파라미터 =====
+    const BASE_LEN = 27.432;         // KBO/MLB 누간 거리 (m)
+    const MOUND_DIST = 18.44;        // 투수판-홈플레이트 거리 (m)
+    const PLATE_WIDTH_M = 0.4318;    // 홈플레이트 폭 (43.18cm)
+    const ABS_WIDTH_M = 0.4718;      // 2026 KBO 공식 ABS 폭 (47.18cm)
+    const BALL_RADIUS = 0.0366;      // 야구공 물리 반지름 (m)
+    const ABS_PAD_FACTOR = 0.35;     // 타이트한 ABS 판정 여유폭 (선 밖 볼 판정 정확화)
+    const WALL_HEIGHT = 3.2;         // 외야 담장 높이 (m)
+    const CATCH_ZONE_RADIUS = 2.6;   // 노란색 낙하 존 및 플라이/직선타 포구 허용 반경 (m)
+    const RUNNER_SPD_FACTOR = 0.00385; // 주자 기본 속도 계수 (최대 ~9.60m/s, CF 수비수보다 살짝 느림)
+    const BATTER_FIRST_BOOST = 1.16; // 타자주자 홈→1루 전력 질주 부스트
+    const RUNDOWN_TAG_RADIUS = 2.55; // 런다운 태그 위험/아웃 반경 (m)
+    const FIXED_DT = 1 / 120;        // 120Hz 물리 스텝 (낙하 예측 & 인플레이 완전 동일)
+    const GRAVITY = 9.81;
+
+    // 4개 베이스 월드 좌표 (0=Home, 1=1B, 2=2B, 3=3B, 4=Home)
+    const B_DIAG = BASE_LEN * Math.SQRT1_2; // ~19.397m
+    const BASE_POS = [
+      { x: 0, y: 0 },
+      { x: B_DIAG, y: B_DIAG },
+      { x: 0, y: B_DIAG * 2 },
+      { x: -B_DIAG, y: B_DIAG },
+      { x: 0, y: 0 },
+    ];
+    const basePosIdx = (b) => (b === 4 ? 0 : Math.max(0, Math.min(3, b)));
+    const BASE_LABELS = ['홈', '1루', '2루', '3루', '홈'];
+
+    // 기본 수비 포지션 좌표 및 고유 주력 (m/s)
+    // CF 최고 9.75m/s > 주자 최대 ~9.60m/s (항상 수비수가 아주 조금 빠름)
+    const FIELDER_TEMPLATES = [
+      { pos: 'P',  x: 0,     y: MOUND_DIST, spd: 8.35, arm: 31.5 },
+      { pos: 'C',  x: 0,     y: -1.6,       spd: 8.30, arm: 35.5 },
+      { pos: '1B', x: 18.8,  y: 23.0,       spd: 8.55, arm: 32.5 },
+      { pos: '2B', x: 9.8,   y: 35.0,       spd: 9.20, arm: 34.0 },
+      { pos: '3B', x: -18.8, y: 23.0,       spd: 8.85, arm: 36.5 },
+      { pos: 'SS', x: -9.8,  y: 35.0,       spd: 9.35, arm: 37.5 },
+      { pos: 'LF', x: -33.5, y: 69.0,       spd: 9.35, arm: 36.0 },
+      { pos: 'CF', x: 0,     y: 81.0,       spd: 9.75, arm: 38.5 },
+      { pos: 'RF', x: 33.5,  y: 69.0,       spd: 9.35, arm: 37.5 },
+    ];
+
+    // 구종 스펙 (실전 빠른 템포: flightS 기준 brisk 속도, breakX/Z는 미터 단위 변화량)
+    const PITCH_SPECS = {
+      '4S': { name: '포심', short: '4S', spdMod: 0,    breakX: -0.04, breakZ: 0.14, color: '#f87171' },
+      '2S': { name: '투심', short: '2S', spdMod: -2,   breakX: -0.22, breakZ: -0.06, color: '#fb923c' },
+      'SL': { name: '슬라이더', short: 'SL', spdMod: -11, breakX: 0.30, breakZ: -0.10, color: '#38bdf8' },
+      'CU': { name: '커브', short: 'CU', spdMod: -22,  breakX: 0.16, breakZ: -0.34, color: '#a78bfa' },
+      'CH': { name: '체인지업', short: 'CH', spdMod: -14, breakX: -0.18, breakZ: -0.22, color: '#34d399' },
+      'SP': { name: '스플리터', short: 'SP', spdMod: -10, breakX: -0.03, breakZ: -0.32, color: '#facc15' },
+    };
+
+    // ===== 2. KBO 10개 구단 로스터 데이터 =====
+    function mkBat(name, pos, pow, con, spd, hand, heightM) {
+      return { name, pos, pow, con, spd, hand, heightM };
+    }
+    function mkPit(name, role, baseVel, ctrl, hand, pitches) {
+      return { name, role, baseVel, ctrl, hand, pitches };
+    }
+
+    const KBO_TEAMS = [
+      {
+        id: 'LG', name: 'LG 트윈스', short: 'LG', color: '#c30452', sub: '#1f2937',
+        batters: [
+          mkBat('홍창기', 'RF', 72, 92, 82, 'L', 1.89), mkBat('신민재', '2B', 62, 84, 91, 'L', 1.72),
+          mkBat('오스틴', '1B', 91, 88, 74, 'R', 1.83), mkBat('문보경', '3B', 84, 86, 76, 'L', 1.82),
+          mkBat('오지환', 'SS', 82, 80, 82, 'L', 1.85), mkBat('박동원', 'C',  86, 79, 68, 'R', 1.78),
+          mkBat('김현수', 'LF', 78, 86, 69, 'L', 1.88), mkBat('박해민', 'CF', 66, 80, 90, 'L', 1.80),
+          mkBat('구본혁', 'DH', 68, 78, 82, 'R', 1.77),
+        ],
+        pitchers: [
+          mkPit('임찬규', '선발', 146, 86, 'R', ['4S', 'CU', 'CH', 'SL']),
+          mkPit('손주영', '불펜', 149, 82, 'L', ['4S', 'SL', 'SP', 'CU']),
+          mkPit('김진성', '불펜', 145, 85, 'R', ['4S', 'SP', 'SL']),
+          mkPit('유영찬', '마무리', 152, 84, 'R', ['4S', 'SL', 'SP']),
+        ],
+      },
+      {
+        id: 'SS', name: '삼성 라이온즈', short: '삼성', color: '#074ca1', sub: '#e2e8f0',
+        batters: [
+          mkBat('김지찬', 'CF', 62, 86, 91, 'L', 1.63), mkBat('이재현', 'SS', 80, 80, 80, 'R', 1.80),
+          mkBat('구자욱', 'LF', 89, 91, 81, 'L', 1.89), mkBat('디아즈', '1B', 92, 84, 72, 'L', 1.87),
+          mkBat('강민호', 'C',  82, 84, 67, 'R', 1.85), mkBat('김영웅', '3B', 87, 78, 78, 'L', 1.82),
+          mkBat('박병호', 'DH', 90, 76, 65, 'R', 1.85), mkBat('류지혁', '2B', 68, 82, 80, 'L', 1.80),
+          mkBat('김헌곤', 'RF', 74, 81, 79, 'R', 1.74),
+        ],
+        pitchers: [
+          mkPit('원태인', '선발', 149, 90, 'R', ['4S', 'CH', 'SL', 'CU']),
+          mkPit('이승현', '불펜', 147, 81, 'L', ['4S', 'SL', 'CU', 'CH']),
+          mkPit('임창민', '불펜', 146, 83, 'R', ['4S', 'SP', 'SL']),
+          mkPit('김재윤', '마무리', 150, 86, 'R', ['4S', 'SP', 'SL']),
+        ],
+      },
+      {
+        id: 'KIA', name: 'KIA 타이거즈', short: 'KIA', color: '#ea0029', sub: '#0b1020',
+        batters: [
+          mkBat('박찬호', 'SS', 70, 84, 89, 'R', 1.78), mkBat('소크라', 'RF', 84, 84, 83, 'L', 1.88),
+          mkBat('김도영', '3B', 94, 91, 91, 'R', 1.83), mkBat('최형우', 'DH', 90, 88, 65, 'L', 1.80),
+          mkBat('나성범', 'LF', 89, 84, 75, 'L', 1.83), mkBat('김선빈', '2B', 66, 88, 78, 'R', 1.65),
+          mkBat('이우성', '1B', 79, 82, 74, 'R', 1.82), mkBat('김태군', 'C',  70, 77, 66, 'R', 1.82),
+          mkBat('최원준', 'CF', 72, 82, 87, 'L', 1.78),
+        ],
+        pitchers: [
+          mkPit('양현종', '선발', 146, 89, 'L', ['4S', 'CH', 'SL', 'CU']),
+          mkPit('이의리', '불펜', 152, 79, 'L', ['4S', 'SL', 'CH', 'CU']),
+          mkPit('전상현', '불펜', 148, 86, 'R', ['4S', 'SL', 'SP']),
+          mkPit('정해영', '마무리', 150, 87, 'R', ['4S', 'SL', 'SP']),
+        ],
+      },
+      {
+        id: 'KT', name: 'KT 위즈', short: 'KT', color: '#111827', sub: '#ef4444',
+        batters: [
+          mkBat('로하스', 'RF', 92, 89, 77, 'R', 1.89), mkBat('김민혁', 'LF', 66, 87, 83, 'L', 1.81),
+          mkBat('강백호', 'DH', 91, 86, 75, 'L', 1.84), mkBat('장성우', 'C',  82, 81, 66, 'R', 1.87),
+          mkBat('황재균', '3B', 78, 81, 75, 'R', 1.83), mkBat('문상철', '1B', 82, 78, 70, 'R', 1.84),
+          mkBat('배정대', 'CF', 73, 79, 84, 'R', 1.85), mkBat('심우준', 'SS', 66, 77, 90, 'R', 1.83),
+          mkBat('오윤석', '2B', 70, 79, 76, 'R', 1.80),
+        ],
+        pitchers: [
+          mkPit('고영표', '선발', 140, 92, 'R', ['2S', 'CH', 'SL', 'CU']),
+          mkPit('소형준', '불펜', 148, 85, 'R', ['2S', 'CH', 'CU', 'SL']),
+          mkPit('김민수', '불펜', 147, 84, 'R', ['4S', 'SL', 'SP']),
+          mkPit('박영현', '마무리', 153, 88, 'R', ['4S', 'CH', 'SL']),
+        ],
+      },
+      {
+        id: 'DS', name: '두산 베어스', short: '두산', color: '#131230', sub: '#ed1c24',
+        batters: [
+          mkBat('정수빈', 'CF', 64, 83, 91, 'L', 1.75), mkBat('허경민', '3B', 72, 87, 79, 'R', 1.76),
+          mkBat('양의지', 'C',  87, 92, 68, 'R', 1.79), mkBat('김재환', 'DH', 89, 79, 71, 'L', 1.83),
+          mkBat('양석환', '1B', 88, 79, 69, 'R', 1.85), mkBat('강승호', '2B', 80, 81, 82, 'R', 1.79),
+          mkBat('조수행', 'RF', 60, 78, 91, 'L', 1.78), mkBat('이유찬', 'SS', 66, 78, 87, 'R', 1.73),
+          mkBat('김인태', 'LF', 72, 80, 78, 'L', 1.77),
+        ],
+        pitchers: [
+          mkPit('곽빈',   '선발', 154, 84, 'R', ['4S', 'SL', 'CU', 'CH']),
+          mkPit('이영하', '불펜', 151, 79, 'R', ['4S', 'SL', 'SP']),
+          mkPit('홍건희', '불펜', 149, 82, 'R', ['4S', 'SL', 'CH']),
+          mkPit('김택연', '마무리', 154, 87, 'R', ['4S', 'SL', 'SP']),
+        ],
+      },
+      {
+        id: 'SSG', name: 'SSG 랜더스', short: 'SSG', color: '#ce0e2d', sub: '#ffb81c',
+        batters: [
+          mkBat('박성한', 'SS', 74, 86, 84, 'L', 1.80), mkBat('정준재', '2B', 64, 82, 88, 'L', 1.65),
+          mkBat('최정',   '3B', 94, 84, 73, 'R', 1.80), mkBat('에레디', 'LF', 86, 92, 79, 'R', 1.78),
+          mkBat('한유섬', 'RF', 88, 78, 71, 'L', 1.90), mkBat('고명준', '1B', 82, 78, 73, 'R', 1.85),
+          mkBat('이지영', 'C',  66, 83, 70, 'R', 1.78), mkBat('최지훈', 'CF', 72, 84, 90, 'L', 1.78),
+          mkBat('추신수', 'DH', 80, 81, 72, 'L', 1.80),
+        ],
+        pitchers: [
+          mkPit('김광현', '선발', 148, 88, 'L', ['4S', 'SL', 'CU', 'CH']),
+          mkPit('문승원', '불펜', 146, 83, 'R', ['4S', 'SL', 'CH']),
+          mkPit('노경은', '불펜', 148, 86, 'R', ['4S', 'SP', 'SL', '2S']),
+          mkPit('조병현', '마무리', 152, 85, 'R', ['4S', 'SP', 'CU']),
+        ],
+      },
+      {
+        id: 'LT', name: '롯데 자이언츠', short: '롯데', color: '#041e42', sub: '#d00f31',
+        batters: [
+          mkBat('윤동희', 'RF', 82, 86, 82, 'R', 1.87), mkBat('고승민', '2B', 78, 87, 81, 'L', 1.89),
+          mkBat('레이예', 'LF', 83, 93, 77, 'L', 1.96), mkBat('전준우', 'DH', 84, 86, 73, 'R', 1.84),
+          mkBat('나승엽', '1B', 79, 86, 73, 'L', 1.90), mkBat('손호영', '3B', 85, 85, 80, 'R', 1.82),
+          mkBat('박승욱', 'SS', 70, 80, 83, 'L', 1.83), mkBat('유강남', 'C',  78, 78, 66, 'R', 1.82),
+          mkBat('황성빈', 'CF', 64, 82, 91, 'L', 1.72),
+        ],
+        pitchers: [
+          mkPit('박세웅', '선발', 150, 85, 'R', ['4S', 'SL', 'CU', 'SP']),
+          mkPit('김진욱', '불펜', 148, 79, 'L', ['4S', 'SL', 'CU']),
+          mkPit('구승민', '불펜', 148, 83, 'R', ['4S', 'SP', 'SL']),
+          mkPit('김원중', '마무리', 151, 84, 'R', ['4S', 'SP', 'CU']),
+        ],
+      },
+      {
+        id: 'HH', name: '한화 이글스', short: '한화', color: '#ff6600', sub: '#0b1020',
+        batters: [
+          mkBat('황영묵', '2B', 68, 84, 84, 'L', 1.77), mkBat('페라자', 'RF', 88, 84, 80, 'R', 1.75),
+          mkBat('문현빈', 'CF', 72, 85, 83, 'L', 1.74), mkBat('노시환', '3B', 92, 84, 74, 'R', 1.85),
+          mkBat('채은성', '1B', 86, 83, 69, 'R', 1.86), mkBat('안치홍', 'DH', 80, 86, 73, 'R', 1.78),
+          mkBat('최재훈', 'C',  68, 82, 65, 'R', 1.78), mkBat('심우성', 'SS', 66, 78, 84, 'R', 1.80),
+          mkBat('김태연', 'LF', 78, 81, 76, 'R', 1.78),
+        ],
+        pitchers: [
+          mkPit('류현진', '선발', 146, 94, 'L', ['4S', 'CH', 'CU', 'SL']),
+          mkPit('문동주', '불펜', 157, 81, 'R', ['4S', 'CU', 'SL', 'CH']),
+          mkPit('박상원', '불펜', 150, 83, 'R', ['4S', 'SP', 'SL']),
+          mkPit('주현상', '마무리', 149, 88, 'R', ['4S', 'SL', 'CH']),
+        ],
+      },
+      {
+        id: 'NC', name: 'NC 다이노스', short: 'NC', color: '#315288', sub: '#c7a055',
+        batters: [
+          mkBat('박민우', '2B', 68, 90, 87, 'L', 1.85), mkBat('서호철', '3B', 74, 84, 79, 'R', 1.79),
+          mkBat('박건우', 'RF', 84, 90, 81, 'R', 1.84), mkBat('데이비', '1B', 94, 82, 68, 'R', 1.90),
+          mkBat('권희동', 'LF', 80, 84, 76, 'R', 1.80), mkBat('김휘집', 'SS', 82, 78, 76, 'R', 1.80),
+          mkBat('손아섭', 'DH', 76, 89, 77, 'L', 1.74), mkBat('김형준', 'C',  82, 76, 68, 'R', 1.87),
+          mkBat('천재환', 'CF', 72, 79, 84, 'R', 1.81),
+        ],
+        pitchers: [
+          mkPit('구창모', '선발', 149, 87, 'L', ['4S', 'SL', 'SP', 'CU']),
+          mkPit('김재열', '불펜', 148, 82, 'R', ['4S', 'SP', 'SL']),
+          mkPit('류진욱', '불펜', 149, 83, 'R', ['4S', 'SL', '2S']),
+          mkPit('이용찬', '마무리', 148, 86, 'R', ['4S', 'SP', 'CU']),
+        ],
+      },
+      {
+        id: 'KH', name: '키움 히어로즈', short: '키움', color: '#820024', sub: '#ffffff',
+        batters: [
+          mkBat('이주형', 'CF', 82, 85, 86, 'L', 1.83), mkBat('김혜성', '2B', 76, 90, 91, 'L', 1.80),
+          mkBat('송성문', '3B', 84, 89, 81, 'L', 1.82), mkBat('최주환', '1B', 82, 82, 70, 'L', 1.78),
+          mkBat('도슨',   'RF', 84, 88, 82, 'L', 1.83), mkBat('변상권', 'LF', 76, 79, 78, 'L', 1.81),
+          mkBat('김건희', 'C',  78, 76, 70, 'R', 1.85), mkBat('김태진', 'SS', 64, 80, 82, 'L', 1.72),
+          mkBat('원성준', 'DH', 72, 78, 81, 'L', 1.79),
+        ],
+        pitchers: [
+          mkPit('안우진', '선발', 156, 89, 'R', ['4S', 'SL', 'CU', 'CH']),
+          mkPit('김선기', '불펜', 146, 82, 'R', ['4S', 'SL', '2S']),
+          mkPit('김성민', '불펜', 145, 83, 'L', ['4S', 'CH', 'SL']),
+          mkPit('주승우', '마무리', 151, 84, 'R', ['4S', 'SP', 'SL']),
+        ],
+      },
+    ];
+
+    // ===== 3. 유틸리티 함수 =====
+    const $ = (id) => document.getElementById(id);
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+
+    // 담장 거리 계산 (ang = atan2(x, y): 0=CF 120m, ±π/4=LF/RF 95m)
+    function fenceDist(ang) {
+      const a = Math.abs(ang);
+      const t = clamp(a / (Math.PI / 4), 0, 1);
+      return 120 - 25 * Math.pow(t, 1.85);
+    }
+
+    // 타자 키 기반 2026 KBO 공식 ABS 존 (미터)
+    function getBatterZoneMeters(batter) {
+      const h = (batter && batter.heightM) ? batter.heightM : 1.82;
+      const bottom = h * 0.2704; // 무릎 아랫선 (~0.49m)
+      const top = h * 0.5635;    // 벨트 상단/가슴 하단 (~1.03m)
+      return {
+        left: -ABS_WIDTH_M / 2,
+        right: ABS_WIDTH_M / 2,
+        bottom,
+        top,
+        width: ABS_WIDTH_M,
+        height: top - bottom,
+        midY: (bottom + top) / 2,
+      };
+    }
+
+    // 주자 진행도(cur: 0..4) → 월드 좌표 (m)
+    function runnerWorldPos(cur) {
+      const c = clamp(cur, 0, 4);
+      const idx = Math.min(3, Math.floor(c));
+      const frac = c - idx;
+      const p0 = BASE_POS[idx];
+      const p1 = BASE_POS[idx + 1];
+      return { x: lerp(p0.x, p1.x, frac), y: lerp(p0.y, p1.y, frac) };
+    }
+
+    // ===== 4. Web Audio 사운드 엔진 (외부 URL 없음) =====
+    const audio = {
+      ctx: null,
+      muted: false,
+      unlock() {
+        try {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        } catch (_) {}
+      },
+      tone(freq, endFreq, dur, type = 'sine', gain = 0.12) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const t = this.ctx.currentTime;
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = type;
+          o.frequency.setValueAtTime(freq, t);
+          if (endFreq !== freq) o.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), t + dur);
+          g.gain.setValueAtTime(gain, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+          o.connect(g);
+          g.connect(this.ctx.destination);
+          o.start(t);
+          o.stop(t + dur + 0.02);
+        } catch (_) {}
+      },
+      noise(dur, freq = 1000, gain = 0.15) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+          const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+          const d = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+          const f = this.ctx.createBiquadFilter();
+          f.type = 'bandpass';
+          f.frequency.value = freq;
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(gain, this.ctx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+          src.connect(f);
+          f.connect(g);
+          g.connect(this.ctx.destination);
+          src.start();
+        } catch (_) {}
+      },
+      crack(power = 0.8) {
+        this.tone(190 + power * 140, 95, 0.09, 'triangle', 0.24 * power);
+        this.noise(0.08, 1600, 0.22 * power);
+      },
+      glove() {
+        this.tone(120, 58, 0.08, 'sine', 0.2);
+        this.noise(0.05, 520, 0.12);
+      },
+      strike() { this.tone(360, 260, 0.11, 'square', 0.08); },
+      ball() { this.tone(240, 210, 0.08, 'sine', 0.07); },
+      out() { this.tone(280, 175, 0.18, 'sawtooth', 0.08); },
+      safe() { this.tone(420, 620, 0.16, 'triangle', 0.1); },
+      throwPop() { this.noise(0.06, 2200, 0.08); },
+      cheer() { this.noise(0.95, 780, 0.1); },
+      hr() {
+        [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, f * 1.02, 0.22, 'triangle', 0.12), i * 110));
+        this.cheer();
+      },
+      rundownTick() { this.tone(860, 640, 0.05, 'square', 0.06); },
+      error() { this.tone(210, 110, 0.34, 'sawtooth', 0.12); },
+    };
+
+    // ===== 5. 게임 전역 상태 =====
+    const state = {
+      mode: 'title',     // 'title' | 'playing' | 'gameover'
+      phase: 'ready',    // 'ready' | 'gauge' | 'windup' | 'pitch' | 'field' | 'resolve'
+      userSide: 'home',  // 'home' | 'away'
+      maxInnings: 3,
+      diff: 'normal',    // 'easy' | 'normal' | 'hard'
+      away: null,
+      home: null,
+      awayStats: null,
+      homeStats: null,
+      inning: 1,
+      half: 'top',       // 'top' | 'bot'
+      outs: 0,
+      balls: 0,
+      strikes: 0,
+      bases: [null, null, null, null], // index 1,2,3
+      awayBatIdx: 0,
+      homeBatIdx: 0,
+      awayPitIdx: 0,
+      homePitIdx: 0,
+      awayUsedPit: [0],
+      homeUsedPit: [0],
+      awayStam: 100,
+      homeStam: 100,
+
+      // 타격/투구 컨트롤
+      aimX: 0,           // ABS 존 내 미터 오프셋 (-0.36..0.36)
+      aimY: 0,           // ABS 존 중심 기준 미터 오프셋 (-0.42..0.42)
+      selectedPitch: '4S',
+      gaugePos: 0.5,
+      gaugeDir: 1,
+      gaugeAcc: 0.85,
+      buntMode: false,
+      stealOrder: null,  // null | 'lead' | 'double'
+      aiStealOrder: null,
+
+      // 진행 타이머 & 플래그
+      simTime: 0,
+      windupTimer: 0,
+      resolveTimer: 0,
+      resolveEndAtBat: false,
+      pendingGameEnd: false,
+      pendingHalfEnd: false,
+      stealPendingBatterEnd: false,
+      stealPendingOutRecorded: false,
+      swingTriggered: false,
+      swingTimer: 0,
+      swingAlpha: 0,
+      catcherShift: 0,
+      umpShift: 0,
+
+      // 현재 투구 / ABS 미니 카드 / 타구 / 필드
+      pitch: null,
+      lastAbs: null,
+      hitBall: null,
+      fielders: [],
+      playRunners: [],
+      activeThrow: null,
+      rundown: null,
+      playTimer: 0,
+      playOutsRecorded: 0,
+      batterOutFlag: false,
+      dpChecked: false,
+      deadBallWait: 0,
+
+      // 연출 상태
+      popupTimer: 0,
+      shake: 0,
+      flashTimer: 0,
+      camX: 0,
+      camY: 42,
+      camZoom: 1,
+      lastDockedKey: '',
+      keys: {},
+    };
+
+    // ===== 6. 캔버스 초기화 및 리사이즈 =====
+    const canvas = $('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const absCanvas = $('abs-canvas');
+    const absCtx = absCanvas.getContext('2d');
+    let viewW = 900;
+    let viewH = 600;
+    let dpr = 1;
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      viewW = Math.max(320, Math.floor(rect.width));
+      viewH = Math.max(360, Math.floor(rect.height));
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.floor(viewW * dpr);
+      canvas.height = Math.floor(viewH * dpr);
+      canvas.style.width = viewW + 'px';
+      canvas.style.height = viewH + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    // 기본 후방 중계 시점 레이아웃 및 축소 ABS 존 단일 좌표 계산
+    function getPitchSceneLayout(batter) {
+      const zm = getBatterZoneMeters(batter);
+      const minDim = Math.min(viewW, viewH);
+      const isNarrow = viewW <= 640;
+      const dockReserve = isNarrow ? 122 : 120;
+
+      // 축소된 현실적 ABS 존 픽셀 크기 (48~66px × 54~74px)
+      const zoneW = clamp(Math.round(minDim * (isNarrow ? 0.132 : 0.105)), 48, 66);
+      const zoneH = clamp(Math.round(zoneW * (zm.height / ABS_WIDTH_M)), 54, 74);
+
+      const plateX = viewW * 0.5;
+      const plateY = clamp(viewH - dockReserve - 72, viewH * 0.59, viewH - 152);
+      const zoneBottomY = plateY - 34;
+      const zoneTopY = zoneBottomY - zoneH;
+
+      // 이전 표준 원근 배경 지평선/마운드/담장 (포수 뒤에서 한 발 물러선 시야)
+      const moundY = zoneTopY - 18;
+      const fieldTopY = clamp(moundY - 102, 124, viewH * 0.39);
+      const wallTopY = fieldTopY - 22;
+      const standTopY = Math.max(54, wallTopY - 58);
+
+      // 투수/포수/타자/주심 원근 스케일 (기존 비율 복원)
+      const pitcherScale = isNarrow ? 0.84 : 0.88;
+      const batterScale = isNarrow ? 0.80 : 0.86;
+      const catcherScale = isNarrow ? 0.84 : 0.95;
+      const umpScale = isNarrow ? 0.80 : 0.86;
+
+      // 투수 릴리스 포인트 (투수 몸체 및 팔이 ABS 존 위에 명확히 보임)
+      const curPit = getCurrentPitcher();
+      const handSign = (curPit && curPit.hand === 'L') ? 1 : -1;
+      const releaseX = plateX + handSign * Math.round(24 * pitcherScale);
+      const releaseY = moundY - Math.round(74 * pitcherScale);
+
+      return {
+        zm, zoneW, zoneH,
+        zoneX: plateX - zoneW / 2,
+        zoneY: zoneTopY,
+        zoneCenterX: plateX,
+        zoneCenterY: zoneTopY + zoneH / 2,
+        plateX, plateY,
+        moundX: plateX, moundY,
+        releaseX, releaseY,
+        fieldTopY, wallTopY, standTopY,
+        pitcherScale, batterScale, catcherScale, umpScale,
+        pxPerMeterX: zoneW / ABS_WIDTH_M,
+        pxPerMeterY: zoneH / zm.height,
+        isNarrow,
+      };
+    }
+
+    // ===== 7. 팀 / 선수 접근자 =====
+    function isUserBatting() {
+      return (state.userSide === 'away' && state.half === 'top') ||
+             (state.userSide === 'home' && state.half === 'bot');
+    }
+    function getBatTeam() { return state.half === 'top' ? state.away : state.home; }
+    function getPitTeam() { return state.half === 'top' ? state.home : state.away; }
+    function getBatStats() { return state.half === 'top' ? state.awayStats : state.homeStats; }
+    function getPitStats() { return state.half === 'top' ? state.homeStats : state.awayStats; }
+    function getCurrentBatter() {
+      const t = getBatTeam();
+      if (!t) return null;
+      const idx = state.half === 'top' ? state.awayBatIdx : state.homeBatIdx;
+      return t.batters[idx % t.batters.length];
+    }
+    function getCurrentPitcher() {
+      const t = getPitTeam();
+      if (!t) return null;
+      const idx = state.half === 'top' ? state.homePitIdx : state.awayPitIdx;
+      return t.pitchers[idx % t.pitchers.length];
+    }
+    function getPitcherStamina() {
+      return state.half === 'top' ? state.homeStam : state.awayStam;
+    }
+    function drainPitcherStamina(amt) {
+      if (state.half === 'top') state.homeStam = clamp(state.homeStam - amt, 20, 100);
+      else state.awayStam = clamp(state.awayStam - amt, 20, 100);
+    }
+    function addRun(teamIsTop, amt) {
+      const st = teamIsTop ? state.awayStats : state.homeStats;
+      if (!st) return;
+      const idx = Math.max(0, state.inning - 1);
+      while (st.inn.length <= idx) st.inn.push(0);
+      st.inn[idx] += amt;
+      st.r += amt;
+    }
+    function getTeamScore(teamIsTop) {
+      const st = teamIsTop ? state.awayStats : state.homeStats;
+      return st ? st.r : 0;
+    }
+    function checkWalkoffEnd() {
+      if (state.half === 'bot' && state.inning >= state.maxInnings) {
+        if (state.homeStats.r > state.awayStats.r) return true;
+      }
+      return false;
+    }
+
+    // ===== 8. UI 갱신 & 팝업 =====
+    function showPopup(main, sub, color = '#fde047', dur = 1.1) {
+      $('pop-main').textContent = main;
+      $('pop-main').style.color = color;
+      $('pop-sub').textContent = sub || '';
+      $('pop-sub').style.display = sub ? 'inline-block' : 'none';
+      $('popup-banner').classList.add('show');
+      state.popupTimer = dur;
+    }
+    function setComm(line1, line2) {
+      if (line1 != null) $('matchup-line').textContent = line1;
+      if (line2 != null) $('comm-line').textContent = line2;
+    }
+    function updateBattedInfo(evKmh, laDeg, distM, tag) {
+      const card = $('batted-info');
+      if (evKmh == null) { card.classList.remove('show'); return; }
+      $('bi-head').textContent = tag || '타구 트래킹';
+      $('bi-ev').textContent = `${Math.round(evKmh)} km/h`;
+      $('bi-la').textContent = `${Math.round(laDeg)}°`;
+      $('bi-dist').textContent = `${Math.round(distM)} m`;
+      card.classList.add('show');
+    }
+
+    function canStealLead() {
+      // 3루 주자 홈스틸 또는 2루 주자 3루 도루 또는 1루 주자 2루 도루 (앞 루 비어 있어야 가능)
+      if (state.bases[2] && !state.bases[3]) return true;
+      if (state.bases[1] && !state.bases[2]) return true;
+      if (state.bases[3] && !state.bases[2] && !state.bases[1]) return true;
+      return false;
+    }
+    function canStealDouble() {
+      return Boolean(state.bases[1] && state.bases[2] && !state.bases[3]);
+    }
+    function hasAnyRunner() {
+      return Boolean(state.bases[1] || state.bases[2] || state.bases[3]);
+    }
+
+    function syncHud() {
+      if (!state.away || !state.home) return;
+      $('dot-away').style.background = state.away.color;
+      $('dot-home').style.background = state.home.color;
+      $('name-away').textContent = state.away.short;
+      $('name-home').textContent = state.home.short;
+      $('score-away').textContent = state.awayStats.r;
+      $('score-home').textContent = state.homeStats.r;
+      $('inning-txt').textContent = `${state.inning}회 ${state.half === 'top' ? '초 ▲' : '말 ▼'}`;
+
+      for (let i = 1; i <= 3; i++) $('b' + i).className = 'dot' + (state.balls >= i ? ' on-b' : '');
+      for (let i = 1; i <= 2; i++) $('s' + i).className = 'dot' + (state.strikes >= i ? ' on-s' : '');
+      for (let i = 1; i <= 2; i++) $('o' + i).className = 'dot' + (state.outs >= i ? ' on-o' : '');
+
+      const liveBases = (state.phase === 'field' && state.playRunners.length)
+        ? [false,
+           state.playRunners.some(r => !r.out && !r.scored && r.cur >= 0.7 && r.cur < 1.3),
+           state.playRunners.some(r => !r.out && !r.scored && r.cur >= 1.7 && r.cur < 2.3),
+           state.playRunners.some(r => !r.out && !r.scored && r.cur >= 2.7 && r.cur < 3.3)]
+        : [false, Boolean(state.bases[1]), Boolean(state.bases[2]), Boolean(state.bases[3])];
+      $('mb-1').className = 'm-base m-b1' + (liveBases[1] ? ' on' : '');
+      $('mb-2').className = 'm-base m-b2' + (liveBases[2] ? ' on' : '');
+      $('mb-3').className = 'm-base m-b3' + (liveBases[3] ? ' on' : '');
+
+      const bat = getCurrentBatter();
+      const pit = getCurrentPitcher();
+      if (bat && pit && state.phase !== 'field') {
+        $('matchup-line').textContent = `타자 ${bat.name} (${bat.hand}) vs 투수 ${pit.name} (${pit.hand})`;
+      }
+
+      // 런다운 HUD
+      const rdHud = $('rundown-hud');
+      if (state.rundown) {
+        rdHud.classList.add('active');
+        $('matchup-pill').style.visibility = 'hidden';
+        const rd = state.rundown;
+        const rp = runnerWorldPos(rd.runner.cur);
+        const dist = Math.hypot(rd.chaser.x - rp.x, rd.chaser.y - rp.y);
+        $('rd-lane').textContent = `${BASE_LABELS[rd.lo]}↔${BASE_LABELS[rd.hi]}`;
+        $('rd-dist').textContent = `추격 거리 ${dist.toFixed(1)}m`;
+        $('rd-toss').textContent = `토스 ${rd.tossCount}회`;
+        $('rd-role').textContent = isUserBatting() ? '주자 탈출!' : '수비 협살!';
+        const dangerPct = clamp((1 - (dist - RUNDOWN_TAG_RADIUS) / 14) * 100, 8, 100);
+        $('rd-meter-fill').style.width = `${dangerPct}%`;
+      } else {
+        rdHud.classList.remove('active');
+        $('matchup-pill').style.visibility = 'visible';
+      }
+
+      // 투수 체력 카드
+      const stamCard = $('stamina-card');
+      const showStam = state.mode === 'playing' && !isUserBatting() && state.phase !== 'field';
+      stamCard.classList.toggle('hidden', !showStam);
+      if (showStam && pit) {
+        const stVal = Math.round(getPitcherStamina());
+        $('stam-name').textContent = `${pit.name} (${pit.role})`;
+        $('stam-val').textContent = `${stVal}%`;
+        $('stam-fill').style.width = `${stVal}%`;
+        $('stam-fill').style.background = stVal > 55
+          ? 'linear-gradient(90deg, #22c55e, #84cc16)'
+          : stVal > 35 ? 'linear-gradient(90deg, #facc15, #f97316)' : 'linear-gradient(90deg, #ef4444, #b91c1c)';
+      }
+
+      // ABS 미니 카드
+      const showAbs = state.mode === 'playing' && state.phase !== 'field' && Boolean(state.lastAbs);
+      $('abs-card').classList.toggle('hidden', !showAbs);
+      if (showAbs) renderAbsCard();
+
+      // 제구 게이지 표시
+      const showGauge = state.mode === 'playing' && !isUserBatting() && state.phase === 'gauge';
+      $('pitch-gauge-wrap').classList.toggle('show', showGauge);
+
+      syncDockButtons();
+    }
+
+    function syncDockButtons() {
+      const pRow = $('dock-primary');
+      const sRow = $('dock-secondary');
+      if (state.mode !== 'playing') {
+        pRow.innerHTML = '';
+        sRow.innerHTML = '';
+        state.lastDockedKey = '';
+        return;
+      }
+
+      const key = `${state.phase}|${isUserBatting() ? 'B' : 'P'}|${state.rundown ? 'RD' : 'NO'}|${state.selectedPitch}|${state.buntMode}|${state.stealOrder}|${canStealLead()}|${canStealDouble()}|${Boolean(state.bases[1])}${Boolean(state.bases[2])}${Boolean(state.bases[3])}|${Boolean(state.hitBall && state.hitBall.heldBy)}`;
+      if (key === state.lastDockedKey) return;
+      state.lastDockedKey = key;
+
+      sRow.innerHTML = '';
+      pRow.innerHTML = '';
+
+      // 1) 런다운 진행 중 조작
+      if (state.phase === 'field' && state.rundown) {
+        if (isUserBatting()) {
+          pRow.innerHTML = `
+            <button class="g-btn orange" data-act="rd-adv" type="button">↑ 다음 루 돌파</button>
+            <button class="g-btn gold" data-act="rd-feint" type="button">← 페인트(정지)</button>
+            <button class="g-btn blue" data-act="rd-ret" type="button">↓ 역귀루</button>`;
+        } else {
+          pRow.innerHTML = `
+            <button class="g-btn primary" data-act="rd-toss" type="button">송구 토스 <span class="kbd">SPACE/↑</span></button>
+            <button class="g-btn gold" data-act="rd-fake" type="button">페이크 송구 <span class="kbd">←</span></button>
+            <button class="g-btn blue" data-act="rd-rush" type="button">압박 추격 <span class="kbd">↓</span></button>`;
+        }
+        return;
+      }
+
+      // 2) 필드 인플레이 중 조작
+      if (state.phase === 'field') {
+        if (isUserBatting()) {
+          pRow.innerHTML = `
+            <button class="g-btn green" data-act="br-adv" type="button">↑ 진루</button>
+            <button class="g-btn gold" data-act="br-hold" type="button">← 정지</button>
+            <button class="g-btn blue" data-act="br-ret" type="button">↓ 귀루</button>
+            <button class="g-btn orange" data-act="br-all" type="button">→ 전원 진루</button>`;
+        } else {
+          pRow.innerHTML = `
+            <button class="g-btn primary" data-act="df-smart" type="button">자동 최적 송구 <span class="kbd">SPACE</span></button>
+            <button class="g-btn sm blue" data-act="df-throw" data-base="1" type="button">1루</button>
+            <button class="g-btn sm blue" data-act="df-throw" data-base="2" type="button">2루</button>
+            <button class="g-btn sm blue" data-act="df-throw" data-base="3" type="button">3루</button>
+            <button class="g-btn sm orange" data-act="df-throw" data-base="4" type="button">홈</button>`;
+        }
+        return;
+      }
+
+      // 3) 타석 (사용자 공격) — 도루 버튼은 ready / windup / pitch 내내 유지!
+      if (isUserBatting()) {
+        if (canStealLead() || canStealDouble()) {
+          const leadCls = state.stealOrder === 'lead' ? ' active-toggle' : '';
+          const dblCls = state.stealOrder === 'double' ? ' active-toggle' : '';
+          let html = '';
+          if (canStealLead()) {
+            html += `<button class="g-btn sm orange${leadCls}" data-act="steal-lead" type="button">도루 예약 <span class="kbd">E</span></button>`;
+          }
+          if (canStealDouble()) {
+            html += `<button class="g-btn sm orange${dblCls}" data-act="steal-dbl" type="button">더블스틸 <span class="kbd">R</span></button>`;
+          }
+          if (state.stealOrder) {
+            html += `<button class="g-btn sm" data-act="steal-cancel" type="button">도루 취소 <span class="kbd">Q</span></button>`;
+          }
+          sRow.innerHTML = html;
+        }
+        const buntCls = state.buntMode ? ' active-toggle' : '';
+        pRow.innerHTML = `
+          <button class="g-btn gold${buntCls}" data-act="toggle-bunt" type="button">번트 <span class="kbd">B</span></button>
+          <button class="g-btn primary" data-act="swing" type="button">${state.buntMode ? '번트 시도' : '스윙'} <span class="kbd">SPACE</span></button>`;
+        return;
+      }
+
+      // 4) 마운드 (사용자 수비/투구)
+      const pit = getCurrentPitcher();
+      if (pit && (state.phase === 'ready' || state.phase === 'gauge')) {
+        sRow.innerHTML = pit.pitches.map((code) => {
+          const sp = PITCH_SPECS[code];
+          const spd = Math.round(pit.baseVel + sp.spdMod - (100 - getPitcherStamina()) * 0.08);
+          return `<button class="pitch-chip${state.selectedPitch === code ? ' active' : ''}" data-act="pick-pitch" data-pitch="${code}" type="button">${sp.name}<span>${spd}km/h</span></button>`;
+        }).join('');
+      }
+      if (state.phase === 'ready') {
+        let pickHtml = '';
+        if (hasAnyRunner()) {
+          if (state.bases[1]) pickHtml += `<button class="g-btn sm orange" data-act="pickoff" data-base="1" type="button">1루 견제</button>`;
+          if (state.bases[2]) pickHtml += `<button class="g-btn sm orange" data-act="pickoff" data-base="2" type="button">2루 견제</button>`;
+          if (state.bases[3]) pickHtml += `<button class="g-btn sm orange" data-act="pickoff" data-base="3" type="button">3루 견제</button>`;
+        }
+        pRow.innerHTML = `${pickHtml}<button class="g-btn primary" data-act="start-gauge" type="button">투구 준비 <span class="kbd">SPACE</span></button>`;
+      } else if (state.phase === 'gauge') {
+        pRow.innerHTML = `<button class="g-btn primary" data-act="release-pitch" type="button">릴리스! <span class="kbd">SPACE</span></button>`;
+      } else {
+        pRow.innerHTML = `<button class="g-btn" type="button" disabled style="opacity:0.55;">투구 중...</button>`;
+      }
+    }
+
+    function renderAbsCard() {
+      const a = state.lastAbs;
+      if (!a) return;
+      const w = absCanvas.width;
+      const h = absCanvas.height;
+      absCtx.clearRect(0, 0, w, h);
+
+      // 배경 그라데이션
+      const bg = absCtx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, '#0f172a');
+      bg.addColorStop(1, '#1e293b');
+      absCtx.fillStyle = bg;
+      absCtx.fillRect(0, 0, w, h);
+
+      // 2.2x 확대 비율 존
+      const zm = a.zm;
+      const zw = 52;
+      const zh = clamp(Math.round(zw * (zm.height / ABS_WIDTH_M)), 54, 70);
+      const zx = (w - zw) / 2;
+      const zy = (h - zh) / 2 - 4;
+
+      // 3x3 ABS 그리드
+      absCtx.fillStyle = 'rgba(255,255,255,0.06)';
+      absCtx.fillRect(zx, zy, zw, zh);
+      absCtx.strokeStyle = 'rgba(125,211,252,0.85)';
+      absCtx.lineWidth = 1.6;
+      absCtx.strokeRect(zx, zy, zw, zh);
+
+      absCtx.strokeStyle = 'rgba(255,255,255,0.2)';
+      absCtx.lineWidth = 0.8;
+      for (let i = 1; i <= 2; i++) {
+        absCtx.beginPath();
+        absCtx.moveTo(zx + (zw * i) / 3, zy);
+        absCtx.lineTo(zx + (zw * i) / 3, zy + zh);
+        absCtx.stroke();
+        absCtx.beginPath();
+        absCtx.moveTo(zx, zy + (zh * i) / 3);
+        absCtx.lineTo(zx + zw, zy + (zh * i) / 3);
+        absCtx.stroke();
+      }
+
+      // 하단 미니 홈플레이트 표시
+      const pw = zw * (PLATE_WIDTH_M / ABS_WIDTH_M);
+      absCtx.fillStyle = 'rgba(255,255,255,0.8)';
+      absCtx.beginPath();
+      absCtx.moveTo(w / 2 - pw / 2, zy + zh + 10);
+      absCtx.lineTo(w / 2 + pw / 2, zy + zh + 10);
+      absCtx.lineTo(w / 2 + pw / 2, zy + zh + 14);
+      absCtx.lineTo(w / 2, zy + zh + 19);
+      absCtx.lineTo(w / 2 - pw / 2, zy + zh + 14);
+      absCtx.closePath();
+      absCtx.fill();
+
+      // 공 착탄점 표시
+      const px = w / 2 + (a.x / ABS_WIDTH_M) * zw;
+      const py = zy + zh - ((a.y - zm.bottom) / zm.height) * zh;
+      const col = a.isStrike ? '#facc15' : '#34d399';
+      absCtx.fillStyle = col;
+      absCtx.beginPath();
+      absCtx.arc(clamp(px, 7, w - 7), clamp(py, 7, h - 7), 7.2, 0, Math.PI * 2);
+      absCtx.fill();
+      absCtx.strokeStyle = '#ffffff';
+      absCtx.lineWidth = 1.6;
+      absCtx.stroke();
+
+      $('abs-spd').textContent = `${Math.round(a.spdKmh)}km`;
+      $('abs-result').textContent = a.label;
+      $('abs-result').style.color = col;
+    }
+
+    // ===== 9. 경기 초기화 / 종료 / 타석 전환 =====
+    function makeStats(team) {
+      return { teamId: team.id, name: team.name, short: team.short, inn: [], r: 0, h: 0, e: 0 };
+    }
+
+    function startMatch() {
+      audio.unlock();
+      const myId = $('sel-my-team').value;
+      const oppId = $('sel-opp-team').value;
+      const myTeam = KBO_TEAMS.find((t) => t.id === myId) || KBO_TEAMS[0];
+      const oppTeam = KBO_TEAMS.find((t) => t.id === oppId) || KBO_TEAMS[1];
+
+      state.userSide = $('sel-side').value;
+      state.maxInnings = parseInt($('sel-innings').value, 10) || 3;
+      state.diff = $('sel-diff').value;
+
+      if (state.userSide === 'home') {
+        state.home = myTeam;
+        state.away = oppTeam;
+      } else {
+        state.away = myTeam;
+        state.home = oppTeam;
+      }
+      state.awayStats = makeStats(state.away);
+      state.homeStats = makeStats(state.home);
+
+      state.inning = 1;
+      state.half = 'top';
+      state.outs = 0;
+      state.balls = 0;
+      state.strikes = 0;
+      state.bases = [null, null, null, null];
+      state.awayBatIdx = 0;
+      state.homeBatIdx = 0;
+      state.awayPitIdx = 0;
+      state.homePitIdx = 0;
+      state.awayUsedPit = [0];
+      state.homeUsedPit = [0];
+      state.awayStam = 100;
+      state.homeStam = 100;
+      state.lastAbs = null;
+      state.pendingGameEnd = false;
+      state.pendingHalfEnd = false;
+      state.resolveEndAtBat = false;
+      state.stealPendingBatterEnd = false;
+      state.stealPendingOutRecorded = false;
+      state.rundown = null;
+      state.activeThrow = null;
+      state.hitBall = null;
+      state.playRunners = [];
+      state.windupTimer = 0;
+      state.resolveTimer = 0;
+      state.popupTimer = 0;
+      state.flashTimer = 0;
+      updateBattedInfo(null);
+
+      state.mode = 'playing';
+      $('title-overlay').classList.add('hidden');
+      $('gameover-overlay').classList.add('hidden');
+      $('bullpen-overlay').classList.add('hidden');
+
+      resetFielders();
+      prepareAtBat(true);
+      showPopup('PLAY BALL!', `${state.away.short} vs ${state.home.short}`, '#fde047', 1.35);
+    }
+
+    function exitToTitle() {
+      state.mode = 'title';
+      state.phase = 'ready';
+      state.rundown = null;
+      state.hitBall = null;
+      state.activeThrow = null;
+      state.pitch = null;
+      state.stealOrder = null;
+      state.aiStealOrder = null;
+      state.pendingGameEnd = false;
+      state.pendingHalfEnd = false;
+      state.resolveEndAtBat = false;
+      state.stealPendingBatterEnd = false;
+      state.windupTimer = 0;
+      state.resolveTimer = 0;
+      state.popupTimer = 0;
+      state.flashTimer = 0;
+      updateBattedInfo(null);
+      $('popup-banner').classList.remove('show');
+      $('gameover-overlay').classList.add('hidden');
+      $('bullpen-overlay').classList.add('hidden');
+      $('title-overlay').classList.remove('hidden');
+      syncDockButtons();
+      syncHud();
+    }
+
+    function resetFielders() {
+      state.fielders = FIELDER_TEMPLATES.map((t) => ({
+        pos: t.pos,
+        homeX: t.x, homeY: t.y,
+        x: t.x, y: t.y,
+        spd: t.spd, arm: t.arm,
+        pivotTimer: 0,
+      }));
+    }
+
+    function prepareAtBat(newBatter) {
+      if (newBatter) {
+        state.balls = 0;
+        state.strikes = 0;
+        state.stealOrder = null;
+        state.aiStealOrder = null;
+      }
+      const pit = getCurrentPitcher();
+      if (pit && !pit.pitches.includes(state.selectedPitch)) {
+        state.selectedPitch = pit.pitches[0];
+      }
+      state.phase = 'ready';
+      state.pitch = null;
+      state.hitBall = null;
+      state.activeThrow = null;
+      state.rundown = null;
+      state.playRunners = [];
+      state.buntMode = false;
+      state.swingTriggered = false;
+      state.swingTimer = 0;
+      state.swingAlpha = 0;
+      state.windupTimer = 0;
+      state.resolveEndAtBat = false;
+      state.stealPendingBatterEnd = false;
+      state.stealPendingOutRecorded = false;
+      state.catcherShift = 0;
+      state.umpShift = 0;
+      state.aimX = 0;
+      state.aimY = 0;
+      state.deadBallWait = 0;
+      resetFielders();
+
+      // 사용자 수비 시 AI 투수 대신 AI 타자 상대로 도루 판단
+      if (isUserBatting()) {
+        // AI 투구 자동 와인드업 대기
+        state.windupTimer = rand(0.9, 1.35);
+      } else {
+        // AI 공격 시 기습 도루 시도 확률
+        state.aiStealOrder = null;
+        if (!state.pvp && hasAnyRunner() && state.outs < 2) {
+          const leadSpeed = (state.bases[2] && !state.bases[3]) ? state.bases[2].spdAttr
+            : (state.bases[1] && !state.bases[2]) ? state.bases[1].spdAttr : 0;
+          const stealProb = leadSpeed >= 87 ? 0.24 : leadSpeed >= 81 ? 0.14 : 0.05;
+          if (Math.random() < stealProb) state.aiStealOrder = 'lead';
+        }
+      }
+      syncHud();
+    }
+
+    function advanceBatterAndCountCheck() {
+      if (state.pendingGameEnd || checkWalkoffEnd()) {
+        finishMatch();
+        return;
+      }
+
+      if (state.half === 'top') state.awayBatIdx = (state.awayBatIdx + 1) % state.away.batters.length;
+      else state.homeBatIdx = (state.homeBatIdx + 1) % state.home.batters.length;
+
+      if (state.outs >= 3 || state.pendingHalfEnd) {
+        state.pendingHalfEnd = false;
+        state.outs = 0;
+        state.bases = [null, null, null, null];
+        state.stealOrder = null;
+        state.aiStealOrder = null;
+
+        if (state.half === 'top') {
+          if (state.inning >= state.maxInnings && state.homeStats.r > state.awayStats.r) {
+            finishMatch();
+            return;
+          }
+          state.half = 'bot';
+          showPopup(`${state.inning}회 말`, `${state.home.short} 공격`, '#38bdf8', 1.3);
+        } else {
+          if (state.inning >= state.maxInnings && state.homeStats.r !== state.awayStats.r) {
+            finishMatch();
+            return;
+          }
+          state.inning += 1;
+          state.half = 'top';
+          const extra = state.inning > state.maxInnings ? ' (연장!)' : '';
+          showPopup(`${state.inning}회 초${extra}`, `${state.away.short} 공격`, '#38bdf8', 1.3);
+        }
+        // 다음 이닝 보드 초기화
+        if (state.half === 'top') {
+          while (state.awayStats.inn.length < state.inning) state.awayStats.inn.push(0);
+        } else {
+          while (state.homeStats.inn.length < state.inning) state.homeStats.inn.push(0);
+        }
+        // AI 수비 체력 저하 시 불펜 자동 교체
+        autoCheckAiPitcherChange();
+      }
+      prepareAtBat(true);
+    }
+
+    function autoCheckAiPitcherChange() {
+      const aiIsPitching = isUserBatting();
+      if (!aiIsPitching || state.pvp) return;
+      const stam = getPitcherStamina();
+      if (stam > 38) return;
+      const pitTeam = getPitTeam();
+      const used = state.half === 'top' ? state.homeUsedPit : state.awayUsedPit;
+      const next = pitTeam.pitchers.findIndex((_, i) => !used.includes(i));
+      if (next >= 0) {
+        if (state.half === 'top') { state.homePitIdx = next; state.homeUsedPit.push(next); state.homeStam = 100; }
+        else { state.awayPitIdx = next; state.awayUsedPit.push(next); state.awayStam = 100; }
+        setComm(`투수 교체: ${pitTeam.pitchers[next].name}`, '불펜 가동');
+      }
+    }
+
+    function finishMatch() {
+      state.mode = 'gameover';
+      state.phase = 'ready';
+      state.rundown = null;
+      const myIsHome = state.userSide === 'home';
+      const myScore = myIsHome ? state.homeStats.r : state.awayStats.r;
+      const oppScore = myIsHome ? state.awayStats.r : state.homeStats.r;
+
+      if (myScore > oppScore) {
+        $('go-title').textContent = '🎉 승리!';
+        $('go-title').style.color = '#fde047';
+        audio.hr();
+      } else if (myScore < oppScore) {
+        $('go-title').textContent = '아쉬운 패배';
+        $('go-title').style.color = '#f87171';
+      } else {
+        $('go-title').textContent = '무승부';
+        $('go-title').style.color = '#cbd5e1';
+      }
+      $('go-sub').textContent = `${state.away.name} ${state.awayStats.r} : ${state.homeStats.r} ${state.home.name}`;
+
+      // 박스스코어 생성
+      const cols = Math.max(state.maxInnings, state.awayStats.inn.length, state.homeStats.inn.length);
+      let html = '<thead><tr><th>팀</th>';
+      for (let i = 1; i <= cols; i++) html += `<th>${i}</th>`;
+      html += '<th>R</th><th>H</th><th>E</th></tr></thead><tbody>';
+
+      const rowHtml = (st, color) => {
+        let r = `<tr><td class="team-name-cell"><span style="color:${color};">●</span> ${st.short}</td>`;
+        for (let i = 0; i < cols; i++) r += `<td>${st.inn[i] ?? (i < state.inning ? 0 : '-')}</td>`;
+        r += `<td class="tot-r">${st.r}</td><td>${st.h}</td><td>${st.e}</td></tr>`;
+        return r;
+      };
+      html += rowHtml(state.awayStats, state.away.color);
+      html += rowHtml(state.homeStats, state.home.color);
+      html += '</tbody>';
+      $('box-table').innerHTML = html;
+
+      $('gameover-overlay').classList.remove('hidden');
+      syncDockButtons();
+    }
+
+    // ===== 10. 투구 생성 & ABS 판정 =====
+    function launchPitch(pitchCode, targetX, targetY, accFactor = 0.9) {
+      const pit = getCurrentPitcher();
+      const bat = getCurrentBatter();
+      const zm = getBatterZoneMeters(bat);
+      const spec = PITCH_SPECS[pitchCode] || PITCH_SPECS['4S'];
+
+      const stamPenalty = (100 - getPitcherStamina()) * 0.085;
+      const spdKmh = clamp(pit.baseVel + spec.spdMod - stamPenalty + rand(-1.8, 1.8), 116, 160);
+      // 투구 체공 시간을 조금 늘려 공 궤적을 읽기 쉽게 조정 (~0.48s - 0.72s)
+      const flightDur = clamp(78 / spdKmh, 0.48, 0.72);
+
+      // 제구 오차 적용
+      const ctrlNorm = clamp((pit.ctrl || 80) / 100, 0.55, 0.98);
+      const scatterScale = (1 - accFactor) * 0.26 + (1 - ctrlNorm) * 0.08;
+      const errX = rand(-scatterScale, scatterScale);
+      const errY = rand(-scatterScale, scatterScale);
+      const finalX = clamp(targetX + errX, -0.48, 0.48);
+      const finalY = clamp(targetY + errY, 0.14, zm.top + 0.36);
+
+      const handSign = pit.hand === 'L' ? -1 : 1;
+      state.pitch = {
+        code: pitchCode,
+        spec,
+        spdKmh,
+        t: 0,
+        dur: flightDur,
+        finalX,
+        finalY,
+        breakX: spec.breakX * handSign,
+        breakZ: spec.breakZ,
+        trail: [],
+        resolved: false,
+      };
+      state.phase = 'pitch';
+      state.swingTriggered = false;
+      drainPitcherStamina(isUserBatting() ? 0.95 : 1.15);
+      syncHud();
+    }
+
+    function aiChooseAndLaunchPitch() {
+      const pit = getCurrentPitcher();
+      const bat = getCurrentBatter();
+      if (!pit || !bat) return;
+      const zm = getBatterZoneMeters(bat);
+      const code = pit.pitches[Math.floor(Math.random() * pit.pitches.length)] || '4S';
+
+      // 카운트 기반 스트라이크/볼 코스 결정 (볼은 ABS 존 바깥으로 명확히!)
+      const baseStrikeRate = state.balls >= 3 ? 0.82 : state.strikes >= 2 ? 0.48 : 0.62;
+      const wantStrike = Math.random() < baseStrikeRate;
+
+      let tx, ty;
+      if (wantStrike) {
+        tx = rand(-ABS_WIDTH_M * 0.42, ABS_WIDTH_M * 0.42);
+        ty = zm.bottom + zm.height * rand(0.16, 0.84);
+      } else {
+        const edge = Math.floor(Math.random() * 4);
+        if (edge === 0) {
+          tx = -ABS_WIDTH_M / 2 - rand(0.08, 0.21);
+          ty = zm.bottom + zm.height * rand(0.05, 0.95);
+        } else if (edge === 1) {
+          tx = ABS_WIDTH_M / 2 + rand(0.08, 0.21);
+          ty = zm.bottom + zm.height * rand(0.05, 0.95);
+        } else if (edge === 2) {
+          tx = rand(-ABS_WIDTH_M * 0.45, ABS_WIDTH_M * 0.45);
+          ty = zm.top + rand(0.09, 0.22);
+        } else {
+          tx = rand(-ABS_WIDTH_M * 0.45, ABS_WIDTH_M * 0.45);
+          ty = Math.max(0.18, zm.bottom - rand(0.09, 0.22));
+        }
+      }
+      const acc = state.diff === 'hard' ? 0.92 : state.diff === 'easy' ? 0.68 : 0.80;
+      launchPitch(code, tx, ty, acc);
+    }
+
+    function isPitchInAbs(x, y, zm) {
+      const pad = BALL_RADIUS * ABS_PAD_FACTOR;
+      return x >= zm.left - pad && x <= zm.right + pad && y >= zm.bottom - pad && y <= zm.top + pad;
+    }
+
+    function recordAbs(p, isStrike, label) {
+      const bat = getCurrentBatter();
+      const zm = getBatterZoneMeters(bat);
+      state.lastAbs = {
+        x: p.finalX,
+        y: p.finalY,
+        zm,
+        isStrike,
+        spdKmh: p.spdKmh,
+        label,
+      };
+    }
+
+    function getActiveStealOrder() {
+      return state.pvp || isUserBatting() ? state.stealOrder : state.aiStealOrder;
+    }
+
+    function registerStrike(label) {
+      state.strikes += 1;
+      const activeSteal = getActiveStealOrder();
+      const pit = getCurrentPitcher();
+      const bat = getCurrentBatter();
+
+      if (state.strikes >= 3) {
+        state.outs += 1;
+        audio.out();
+        showPopup(label === '헛스윙!' ? '헛스윙 삼진!' : '루킹 삼진!', `${bat.name} 삼진 아웃`, '#f87171', 1.1);
+        setComm(`${pit.name} 삼진!`, `${state.outs}아웃`);
+        if (activeSteal && state.outs < 3) {
+          startStealPlay(activeSteal, true);
+          return;
+        }
+        state.phase = 'resolve';
+        state.resolveEndAtBat = true;
+        state.resolveTimer = 1.05;
+        syncHud();
+        return;
+      }
+
+      audio.strike();
+      showPopup(label, `${state.balls}B - ${state.strikes}S`, '#facc15', 0.8);
+      setComm(`${pit.name} ${label}`, `${state.balls}B - ${state.strikes}S`);
+      if (activeSteal) {
+        startStealPlay(activeSteal, false);
+        return;
+      }
+      state.phase = 'resolve';
+      state.resolveEndAtBat = false;
+      state.resolveTimer = 0.78;
+      syncHud();
+    }
+
+    function registerBall() {
+      state.balls += 1;
+      const activeSteal = getActiveStealOrder();
+      const pit = getCurrentPitcher();
+      const bat = getCurrentBatter();
+
+      if (state.balls >= 4) {
+        audio.safe();
+        // 밀어내기 볼넷 주자 진루 처리
+        let scored = 0;
+        const b1 = state.bases[1], b2 = state.bases[2], b3 = state.bases[3];
+        const nb = [null, { name: bat.name, spdAttr: bat.spd, batterObj: bat }, null, null];
+        if (b1) {
+          nb[2] = b1;
+          if (b2) {
+            nb[3] = b2;
+            if (b3) {
+              scored += 1;
+              addRun(state.half === 'top', 1);
+            }
+          } else {
+            nb[3] = b3;
+          }
+        } else {
+          nb[2] = b2;
+          nb[3] = b3;
+        }
+        state.bases = nb;
+        if (scored > 0) {
+          showPopup('밀어내기 볼넷!', `${bat.name} 출루 · 1득점!`, '#fde047', 1.25);
+          audio.cheer();
+          if (checkWalkoffEnd()) state.pendingGameEnd = true;
+        } else {
+          showPopup('볼넷!', `${bat.name} 1루 출루`, '#34d399', 1.05);
+        }
+        setComm(`${bat.name} 볼넷 출루`, scored > 0 ? '밀어내기 득점!' : '주자 진루');
+        state.stealOrder = null;
+        state.aiStealOrder = null;
+        state.phase = 'resolve';
+        state.resolveEndAtBat = true;
+        state.resolveTimer = 1.05;
+        syncHud();
+        return;
+      }
+
+      audio.ball();
+      showPopup('볼!', `${state.balls}B - ${state.strikes}S`, '#34d399', 0.72);
+      setComm(`${pit.name} 볼`, `${state.balls}B - ${state.strikes}S`);
+      if (activeSteal) {
+        startStealPlay(activeSteal, false);
+        return;
+      }
+      state.phase = 'resolve';
+      state.resolveEndAtBat = false;
+      state.resolveTimer = 0.72;
+      syncHud();
+    }
+
+    // ===== 11. 타격 / 스윙 / 타구 물리 (120Hz 서브스텝 동일 예측) =====
+    function triggerSwing(isUser) {
+      if (state.phase !== 'pitch' || !state.pitch || state.swingTriggered) return;
+      const p = state.pitch;
+      const bat = getCurrentBatter();
+      const zm = getBatterZoneMeters(bat);
+      state.swingTriggered = true;
+      state.swingTimer = 0.28;
+      p.resolved = true;
+
+      const prog = p.t / p.dur;
+      // 타이밍 오차 (0.93이 완벽한 스윗스팟, 음수=빠름/당겨치기, 양수=늦음/밀어치기)
+      const timingErr = prog - 0.93;
+      const cursorWorldX = state.aimX;
+      const cursorWorldY = zm.midY + state.aimY;
+      const distErr = Math.hypot(cursorWorldX - p.finalX, cursorWorldY - p.finalY);
+
+      // 번트 모드 처리
+      if (isUser && state.buntMode) {
+        const buntHit = distErr < 0.28 && Math.abs(timingErr) < 0.34;
+        if (!buntHit) {
+          recordAbs(p, isPitchInAbs(p.finalX, p.finalY, zm), '번트 헛스윙');
+          registerStrike('헛스윙!');
+          return;
+        }
+        audio.crack(0.42);
+        recordAbs(p, isPitchInAbs(p.finalX, p.finalY, zm), '번트 인플레이');
+        const evMs = rand(12.5, 16.5);
+        const laDeg = rand(-8, 6);
+        const sprayDeg = rand(-34, 34);
+        launchHitBall(evMs, laDeg, sprayDeg, bat, true);
+        return;
+      }
+
+      // 컨택 허용 범위 (타자 컨택트 능력치 및 난이도 반영)
+      const conBonus = (bat.con - 75) * 0.0018;
+      const diffScale = isUser
+        ? (state.diff === 'easy' ? 1.18 : state.diff === 'hard' ? 0.92 : 1.04)
+        : (state.diff === 'easy' ? 0.85 : state.diff === 'hard' ? 1.08 : 0.96);
+      const maxDist = (0.24 + conBonus) * diffScale;
+      const maxTime = 0.24 * diffScale;
+
+      if (distErr > maxDist || Math.abs(timingErr) > maxTime) {
+        audio.glove();
+        recordAbs(p, isPitchInAbs(p.finalX, p.finalY, zm), '헛스윙');
+        registerStrike('헛스윙!');
+        return;
+      }
+
+      // 컨택트 품질 (0..1)
+      const distQ = clamp(1 - distErr / maxDist, 0, 1);
+      const timeQ = clamp(1 - Math.abs(timingErr) / maxTime, 0, 1);
+      const quality = clamp(distQ * 0.62 + timeQ * 0.38, 0.08, 1);
+
+      // 스프레이 각도 (좌/우타자 기준: 빠른 타이밍=당겨치기, 늦은 타이밍=밀어치기)
+      const pullDir = bat.hand === 'L' ? 1 : -1;
+      const sprayDeg = clamp((timingErr * -190 * pullDir) + rand(-13, 13), -62, 62);
+
+      // 파울 판정 (페어라인 ±45° 밖)
+      if (Math.abs(sprayDeg) > 44.5) {
+        const evKmh = (128 + quality * 46 + (bat.pow - 75) * 0.5);
+        audio.crack(0.65);
+        recordAbs(p, isPitchInAbs(p.finalX, p.finalY, zm), '파울');
+        if (state.strikes < 2) state.strikes += 1;
+        showPopup('파울!', `${Math.round(evKmh)}km/h`, '#e2e8f0', 0.85);
+        setComm(`${bat.name} 파울 커트`, `${state.balls}B - ${state.strikes}S`);
+        state.phase = 'resolve';
+        state.resolveEndAtBat = false;
+        state.resolveTimer = 0.82;
+        syncHud();
+        return;
+      }
+
+      // 타구속도(m/s) 및 발사각(°) 계산 (기존 대비 조금 더 빠르고 시원한 타구)
+      const evMs = clamp(28.5 + quality * 23.0 + (bat.pow - 75) * 0.25 + rand(-2.5, 2.5), 25.5, 54.0);
+      // 조준 위치(공 밑을 치면 뜬공/홈런, 공 윗부분을 치면 땅볼)
+      const verticalBias = (p.finalY - cursorWorldY) * 115;
+      const laDeg = clamp(12 + verticalBias + rand(-9, 13), -12, 48);
+
+      audio.crack(clamp(0.55 + quality * 0.45, 0.55, 1.0));
+      state.shake = quality > 0.72 ? 7 : 3;
+      launchHitBall(evMs, laDeg, sprayDeg, bat, false);
+    }
+
+    // 120Hz 서브스텝 타구 물리 스텝 (예측·실제 완전 동일!)
+    function stepBallPhysics(b, dt) {
+      if (b.z > 0.08 || Math.abs(b.vz) > 1.2) {
+        // 비행 중 공기 저항 및 중력
+        const drag = 0.0048 * Math.hypot(b.vx, b.vy, b.vz);
+        b.vx -= b.vx * drag * dt;
+        b.vy -= b.vy * drag * dt;
+        b.vz -= (GRAVITY + b.vz * drag) * dt;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.z += b.vz * dt;
+
+        // 담장 충돌 / 홈런 검사
+        const r = Math.hypot(b.x, b.y);
+        const ang = Math.atan2(b.x, b.y);
+        const fd = fenceDist(ang);
+        if (!b.isHR && r >= fd && Math.abs(ang) <= Math.PI / 4 + 0.03) {
+          if (b.z >= WALL_HEIGHT && !b.bounced) {
+            b.isHR = true;
+            return 'hr';
+          }
+          // 담장 리바운드!
+          b.wallHit = true;
+          const nx = -Math.sin(ang);
+          const ny = -Math.cos(ang);
+          const dot = b.vx * nx + b.vy * ny;
+          if (dot < 0) {
+            b.vx = (b.vx - 2 * dot * nx) * 0.52;
+            b.vy = (b.vy - 2 * dot * ny) * 0.52;
+            b.vz *= 0.65;
+          }
+          b.x = Math.sin(ang) * (fd - 0.15);
+          b.y = Math.cos(ang) * (fd - 0.15);
+          return 'wall';
+        }
+
+        // 지면 바운드 (수직 반발과 수평 감속 분리!)
+        if (b.z <= 0) {
+          b.z = 0;
+          const dist = Math.hypot(b.x, b.y);
+          const fdHere = fenceDist(Math.atan2(b.x, b.y));
+          const onWarn = dist >= fdHere - 4.8;
+          const onDirt = dist <= 32.0 && !onWarn;
+          const rest = onDirt ? 0.50 : onWarn ? 0.46 : 0.42;
+          const horizKeep = onDirt ? 0.86 : onWarn ? 0.82 : 0.78;
+          if (!b.bounced) b.bounced = true;
+          b.vz = Math.abs(b.vz) * rest;
+          b.vx *= horizKeep;
+          b.vy *= horizKeep;
+          if (b.vz < 0.85) b.vz = 0;
+        }
+      } else {
+        // 구름 마찰 (흙 < 워닝트랙 < 잔디) — 공이 뚝 멈추지 않고 현실적으로 굴러감!
+        b.z = 0;
+        b.vz = 0;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        const spd = Math.hypot(b.vx, b.vy);
+        if (spd > 0.05) {
+          const dist = Math.hypot(b.x, b.y);
+          const fdHere = fenceDist(Math.atan2(b.x, b.y));
+          const onWarn = dist >= fdHere - 4.8;
+          const onDirt = dist <= 32.0 && !onWarn;
+          const decel = onDirt ? 3.2 : onWarn ? 4.6 : 5.8;
+          const nSpd = Math.max(0, spd - decel * dt);
+          const ratio = nSpd / spd;
+          b.vx *= ratio;
+          b.vy *= ratio;
+          // 구르다 담장에 닿으면 튕김
+          if (dist >= fdHere - 0.15) {
+            const ang = Math.atan2(b.x, b.y);
+            const nx = -Math.sin(ang);
+            const ny = -Math.cos(ang);
+            const dot = b.vx * nx + b.vy * ny;
+            if (dot < 0) {
+              b.vx = (b.vx - 2 * dot * nx) * 0.45;
+              b.vy = (b.vy - 2 * dot * ny) * 0.45;
+            }
+            b.x = Math.sin(ang) * (fdHere - 0.2);
+            b.y = Math.cos(ang) * (fdHere - 0.2);
+            b.wallHit = true;
+          }
+        } else {
+          b.vx = 0;
+          b.vy = 0;
+        }
+      }
+      return 'live';
+    }
+
+    // 120Hz 동일 스텝으로 낙하 예상 지점·체공 시간·예상 비거리 계산
+    function predictLanding(initBall) {
+      const sim = {
+        x: initBall.x, y: initBall.y, z: initBall.z,
+        vx: initBall.vx, vy: initBall.vy, vz: initBall.vz,
+        bounced: false, wallHit: false, isHR: false,
+      };
+      let t = 0;
+      let firstBounce = null;
+      let peakZ = sim.z;
+      while (t < 8.5) {
+        t += FIXED_DT;
+        const ev = stepBallPhysics(sim, FIXED_DT);
+        if (sim.z > peakZ) peakZ = sim.z;
+        if (ev === 'hr') {
+          return { x: sim.x, y: sim.y, t, isHR: true, dist: Math.hypot(sim.x, sim.y), peakZ, wallHit: false };
+        }
+        if (ev === 'wall') {
+          return { x: sim.x, y: sim.y, t, isHR: false, dist: Math.hypot(sim.x, sim.y), peakZ, wallHit: true };
+        }
+        if (!firstBounce && sim.bounced) {
+          firstBounce = { x: sim.x, y: sim.y, t, isHR: false, dist: Math.hypot(sim.x, sim.y), peakZ, wallHit: false };
+          return firstBounce;
+        }
+      }
+      return firstBounce || { x: sim.x, y: sim.y, t, isHR: false, dist: Math.hypot(sim.x, sim.y), peakZ, wallHit: sim.wallHit };
+    }
+
+    function launchHitBall(evMs, laDeg, sprayDeg, bat, isBunt) {
+      const laRad = (laDeg * Math.PI) / 180;
+      const spRad = (sprayDeg * Math.PI) / 180;
+      const vh = evMs * Math.cos(laRad);
+      const hb = {
+        x: 0, y: 0.9, z: 0.95,
+        vx: Math.sin(spRad) * vh,
+        vy: Math.cos(spRad) * vh,
+        vz: evMs * Math.sin(laRad),
+        evKmh: evMs * 3.6,
+        laDeg,
+        bounced: false,
+        wallHit: false,
+        isHR: false,
+        isBunt,
+        isStealPlay: false,
+        isPickoff: false,
+        looseBall: false,
+        heldBy: null,
+        trail: [],
+        landedAt: 0,
+        catchChecked: false,
+      };
+      const pred = predictLanding(hb);
+      hb.pred = pred;
+
+      // 타구 유형 태그
+      const tag = pred.isHR ? '🔥 홈런성 타구!' : isBunt ? '번트 타구' : laDeg < 8 ? '땅볼 타구' : laDeg < 24 ? '직선타' : '뜬공';
+      updateBattedInfo(hb.evKmh, laDeg, pred.dist, tag);
+      setComm(`${bat.name} ${tag}`, `${Math.round(hb.evKmh)}km/h · ${Math.round(laDeg)}° · ${Math.round(pred.dist)}m`);
+
+      state.hitBall = hb;
+      state.phase = 'field';
+      state.playTimer = 0;
+      state.playOutsRecorded = 0;
+      state.batterOutFlag = false;
+      state.dpChecked = false;
+      state.activeThrow = null;
+      state.rundown = null;
+      state.deadBallWait = 0;
+
+      // 포수·주심 비켜나기 연출
+      state.catcherShift = 1;
+      state.umpShift = 1;
+
+      // 인플레이 주자 생성 (타자주자 + 기존 루 주자)
+      state.playRunners = [];
+      for (let b = 3; b >= 1; b--) {
+        if (state.bases[b]) {
+          const rObj = state.bases[b];
+          state.playRunners.push({
+            name: rObj.name,
+            spdAttr: rObj.spdAttr,
+            batterObj: rObj.batterObj,
+            isBatter: false,
+            origin: b,
+            cur: b,
+            target: b, // 직선타/뜬공일 때는 리터치 대비 대기, 땅볼/포스는 자동 진루
+            out: false,
+            scored: false,
+            holding: false,
+            lastDir: 0,
+            reversed: false,
+            feintBoost: 0,
+          });
+        }
+      }
+      state.playRunners.push({
+        name: bat.name,
+        spdAttr: bat.spd,
+        batterObj: bat,
+        isBatter: true,
+        origin: 0,
+        cur: 0.01,
+        target: pred.isHR ? 4 : 1,
+        out: false,
+        scored: false,
+        holding: false,
+        lastDir: 1,
+        reversed: false,
+        feintBoost: 0,
+      });
+
+      // 포스 진루 주자 및 홈런 주자는 즉시 출발!
+      if (pred.isHR) {
+        state.playRunners.forEach((r) => { r.target = 4; r.lastDir = 1; });
+      } else {
+        const force1 = Boolean(state.bases[1]);
+        const force2 = force1 && Boolean(state.bases[2]);
+        const force3 = force2 && Boolean(state.bases[3]);
+        const groundLike = laDeg < 12 || isBunt;
+        state.playRunners.forEach((r) => {
+          if (r.isBatter) return;
+          const isForced = (r.origin === 1 && force1) || (r.origin === 2 && force2) || (r.origin === 3 && force3);
+          if (groundLike && isForced) {
+            r.target = r.origin + 1;
+            r.lastDir = 1;
+          } else if (groundLike && Math.random() < 0.35 && r.origin < 3) {
+            r.target = r.origin + 1;
+          } else if (!groundLike) {
+            // 직선타/뜬공 시 1루/2루 주자 살짝 리드
+            const activeSteal = getActiveStealOrder();
+            if (activeSteal === 'double' || (activeSteal === 'lead' && isLeadRunnerObj(r))) {
+              r.target = r.origin + 1;
+              r.lastDir = 1;
+            }
+          }
+        });
+      }
+      state.stealOrder = null;
+      state.aiStealOrder = null;
+
+      // 필드 카메라 초기 정렬
+      state.camX = 0;
+      state.camY = 38;
+      state.camZoom = 1.0;
+
+      // 홈런은 바로 타격 순간 연출!
+      if (pred.isHR) {
+        showPopup('HOME RUN!!', `${bat.name} · ${Math.round(pred.dist)}m 대형 홈런!`, '#fde047', 1.8);
+        audio.hr();
+      }
+      syncHud();
+    }
+
+    function isLeadRunnerObj(r) {
+      if (state.bases[2] && !state.bases[3]) return r.origin === 2;
+      if (state.bases[1] && !state.bases[2]) return r.origin === 1;
+      if (state.bases[3] && !state.bases[2] && !state.bases[1]) return r.origin === 3;
+      return false;
+    }
+
+    // ===== 12. 실전 경기 도루 & 견제구 발동 =====
+    function startStealPlay(order, batterEndedOnSO = false) {
+      const runners = [];
+      const lead = (state.bases[2] && !state.bases[3]) ? 2
+        : (state.bases[1] && !state.bases[2]) ? 1
+        : (state.bases[3] && !state.bases[2] && !state.bases[1]) ? 3 : 0;
+      if (!lead) {
+        state.stealOrder = null;
+        state.aiStealOrder = null;
+        state.phase = 'resolve';
+        state.resolveEndAtBat = batterEndedOnSO;
+        state.resolveTimer = 0.7;
+        return;
+      }
+
+      for (let b = 3; b >= 1; b--) {
+        if (!state.bases[b]) continue;
+        const rObj = state.bases[b];
+        const goes = (order === 'double' && (b === 1 || b === 2)) || (order === 'lead' && b === lead);
+        runners.push({
+          name: rObj.name,
+          spdAttr: rObj.spdAttr,
+          batterObj: rObj.batterObj,
+          isBatter: false,
+          origin: b,
+          cur: goes ? Math.min(b + 0.16, b + 0.25) : b,
+          target: goes ? b + 1 : b,
+          out: false,
+          scored: false,
+          holding: false,
+          lastDir: goes ? 1 : 0,
+          reversed: false,
+          feintBoost: 0,
+        });
+      }
+
+      const targetBase = (order === 'double' && state.bases[2] && !state.bases[3]) ? 3 : lead + 1;
+      state.stealOrder = null;
+      state.aiStealOrder = null;
+      state.stealPendingBatterEnd = batterEndedOnSO;
+      state.playRunners = runners;
+      state.playTimer = 0;
+      state.playOutsRecorded = 0;
+      state.batterOutFlag = false;
+      state.dpChecked = false;
+      state.rundown = null;
+      state.activeThrow = null;
+      state.deadBallWait = 0;
+      resetFielders();
+
+      const catcher = state.fielders.find((f) => f.pos === 'C');
+      const hb = {
+        x: catcher.x, y: catcher.y, z: 1.0,
+        vx: 0, vy: 0, vz: 0,
+        bounced: true, wallHit: false, isHR: false, isBunt: false,
+        isStealPlay: true, isPickoff: false, looseBall: false,
+        heldBy: catcher, trail: [],
+      };
+      state.hitBall = hb;
+      state.phase = 'field';
+      state.camX = 0;
+      state.camY = 26;
+      state.camZoom = 1.15;
+
+      showPopup(order === 'double' ? '더블 스틸!' : '도루 시도!', `${BASE_LABELS[targetBase]} 송구!`, '#fb923c', 1.0);
+      setComm('실시간 도루 경합!', `${BASE_LABELS[targetBase]}로 전력 질주!`);
+      const cov = pickCoverFielderForBase(targetBase, catcher);
+      throwBallTo(catcher, cov, targetBase, catcher.arm + 2.0, false, { isStealThrow: true });
+      syncHud();
+    }
+
+    function startPickoff(baseNum) {
+      if (isUserBatting() || state.phase !== 'ready' || !state.bases[baseNum]) return;
+      audio.unlock();
+      state.playRunners = [];
+      for (let b = 3; b >= 1; b--) {
+        if (!state.bases[b]) continue;
+        const rObj = state.bases[b];
+        const off = (b === baseNum) ? rand(0.14, 0.25) : 0;
+        state.playRunners.push({
+          name: rObj.name,
+          spdAttr: rObj.spdAttr,
+          batterObj: rObj.batterObj,
+          isBatter: false,
+          origin: b,
+          cur: b + off,
+          target: b,
+          out: false,
+          scored: false,
+          holding: false,
+          lastDir: off > 0 ? -1 : 0,
+          reversed: false,
+          feintBoost: 0,
+        });
+      }
+
+      resetFielders();
+      const pitcher = state.fielders.find((f) => f.pos === 'P');
+      const hb = {
+        x: pitcher.x, y: pitcher.y, z: 1.5,
+        vx: 0, vy: 0, vz: 0,
+        bounced: true, wallHit: false, isHR: false, isBunt: false,
+        isStealPlay: false, isPickoff: true, looseBall: false,
+        heldBy: pitcher, trail: [],
+      };
+      state.hitBall = hb;
+      state.phase = 'field';
+      state.playTimer = 0;
+      state.playOutsRecorded = 0;
+      state.batterOutFlag = false;
+      state.dpChecked = false;
+      state.rundown = null;
+      state.activeThrow = null;
+      state.stealPendingBatterEnd = false;
+      state.deadBallWait = 0;
+      state.camX = BASE_POS[basePosIdx(baseNum)].x * 0.45;
+      state.camY = BASE_POS[basePosIdx(baseNum)].y * 0.85;
+      state.camZoom = 1.22;
+
+      showPopup(`${BASE_LABELS[baseNum]} 견제!`, '기습 견제구!', '#fb923c', 0.9);
+      const cov = pickCoverFielderForBase(baseNum, pitcher);
+      throwBallTo(pitcher, cov, baseNum, pitcher.arm + 3.0, false, { isPickoffThrow: true });
+      syncHud();
+    }
+
+    // ===== 13. 수비 송구 / 포스 판정 / 런다운 협살 =====
+    function pickCoverFielderForBase(bNum, excludeFielder) {
+      const bp = BASE_POS[basePosIdx(bNum)];
+      const prefMap = {
+        1: ['1B', '2B', 'P', 'C'],
+        2: ['SS', '2B', '3B', '1B'],
+        3: ['3B', 'SS', 'P', 'C'],
+        4: ['C', 'P', '1B', '3B'],
+      };
+      const prefs = prefMap[bNum] || ['P'];
+      for (const p of prefs) {
+        const f = state.fielders.find((x) => x.pos === p && x !== excludeFielder);
+        if (f && Math.hypot(f.x - bp.x, f.y - bp.y) < 32) return f;
+      }
+      // 가장 가까운 야수 선택
+      let best = null, bd = 9999;
+      state.fielders.forEach((f) => {
+        if (f === excludeFielder) return;
+        const d = Math.hypot(f.x - bp.x, f.y - bp.y);
+        if (d < bd) { bd = d; best = f; }
+      });
+      return best || excludeFielder;
+    }
+
+    function isForcedAtBase(bNum) {
+      // 타자주자가 아웃됐으면 포스 해제!
+      const batterAlive = state.playRunners.some((r) => r.isBatter && !r.out && !r.scored);
+      if (!batterAlive) return false;
+      if (bNum === 1) return state.playRunners.some((r) => r.isBatter && !r.out && !r.scored && r.cur < 1.0);
+      // 2, 3, 4루는 앞 루들이 모두 원래 주자가 차 있고 아직 생존 중일 때 포스
+      for (let k = 1; k < bNum; k++) {
+        const hasOrigin = state.playRunners.some((r) => !r.isBatter && r.origin === k && !r.out && !r.scored && r.cur < k + 1.0);
+        if (!hasOrigin) return false;
+      }
+      return true;
+    }
+
+    function throwBallTo(fromFielder, toFielder, targetBase, armSpd, isError = false, opts = {}) {
+      const hb = state.hitBall;
+      if (!hb) return;
+      const bp = BASE_POS[basePosIdx(targetBase)];
+      const tx = isError ? bp.x + rand(-8.5, 8.5) : (opts.isRundown ? toFielder.x : bp.x);
+      const ty = isError ? bp.y + rand(4.5, 11.5) : (opts.isRundown ? toFielder.y : bp.y);
+      const dist = Math.hypot(tx - fromFielder.x, ty - fromFielder.y);
+      const spd = clamp(armSpd || 34, 24, 42);
+      const dur = clamp(dist / spd, 0.14, 1.45);
+
+      hb.heldBy = null;
+      hb.x = fromFielder.x;
+      hb.y = fromFielder.y;
+      hb.z = 1.6;
+      state.activeThrow = {
+        from: fromFielder,
+        to: toFielder,
+        sx: fromFielder.x, sy: fromFielder.y,
+        tx, ty,
+        targetBase,
+        t: 0, dur,
+        isError,
+        isRundown: Boolean(opts.isRundown),
+        isStealThrow: Boolean(opts.isStealThrow),
+        isPickoffThrow: Boolean(opts.isPickoffThrow),
+        trail: [],
+      };
+      audio.throwPop();
+    }
+
+    function recordRunnerOut(r, baseNum, hb, title, sub) {
+      r.out = true;
+      state.outs += 1;
+      state.playOutsRecorded += 1;
+      if (r.isBatter) state.batterOutFlag = true;
+      audio.out();
+      showPopup(title, sub, '#f87171', 1.1);
+      setComm(`${r.name} ${title}`, `${state.outs}아웃`);
+      if (state.rundown && state.rundown.runner === r) state.rundown = null;
+    }
+
+    function resolveThrowArrival() {
+      const th = state.activeThrow;
+      const hb = state.hitBall;
+      if (!th || !hb) return;
+      state.activeThrow = null;
+
+      // 악송구 처리 (공이 빠져나가며 런다운 자동 해제 + 주자 전력 질주 기회)
+      if (th.isError) {
+        hb.heldBy = null;
+        hb.looseBall = true; // 도루·견제 악송구 시에도 공 구름·추격·포구가 재개되도록 표시
+        hb.x = th.tx;
+        hb.y = th.ty;
+        hb.z = 0.25;
+        const ang = Math.atan2(th.tx - th.sx, th.ty - th.sy);
+        hb.vx = Math.sin(ang) * rand(10, 15);
+        hb.vy = Math.cos(ang) * rand(10, 15);
+        hb.vz = 1.4;
+        hb.bounced = true;
+        getPitStats().e += 1;
+        state.rundown = null;
+        audio.error();
+        showPopup('악송구 실책!!', '공이 빠집니다! 주자 진루 찬스!', '#fde047', 1.35);
+        setComm('송구 실책!', '주자들 추가 진루 시도');
+        state.playRunners.forEach((r) => {
+          if (!r.out && !r.scored && r.cur < 3.99) {
+            r.holding = false;
+            r.reversed = false;
+            r.target = Math.min(4, Math.floor(r.cur) + 1);
+            r.lastDir = 1;
+          }
+        });
+        return;
+      }
+
+      const receiver = th.to;
+      receiver.x = th.isRundown ? receiver.x : th.tx;
+      receiver.y = th.isRundown ? receiver.y : th.ty;
+      hb.heldBy = receiver;
+      hb.x = receiver.x;
+      hb.y = receiver.y;
+      hb.z = 1.4;
+      audio.glove();
+
+      // 런다운 도중 토스 도착 → 추격/커버 역할 교대!
+      if (th.isRundown && state.rundown) {
+        const rd = state.rundown;
+        const prevChaser = rd.chaser;
+        rd.chaser = receiver;
+        rd.cover = prevChaser;
+        rd.tossCount += 1;
+        rd.fakeTimer = 0;
+        rd.aiActionCd = 0.42;
+        audio.rundownTick();
+        // 송구 도착 즉시 주자가 태그 반경 안이면 아웃!
+        const rp = runnerWorldPos(rd.runner.cur);
+        if (Math.hypot(rd.chaser.x - rp.x, rd.chaser.y - rp.y) <= RUNDOWN_TAG_RADIUS) {
+          recordRunnerOut(rd.runner, th.targetBase, hb, '런다운 태그 아웃!', `${rd.tossCount}회 토스 협살 성공`);
+        }
+        syncHud();
+        return;
+      }
+
+      // 일반 송구 도착 (포스 아웃 vs 태그 아웃 vs 런다운 발동!)
+      const bNum = th.targetBase;
+      const force = isForcedAtBase(bNum) && !hb.isStealPlay && !hb.isPickoff;
+      let handled = false;
+
+      // 1) 포스 아웃 (주자 이동 명령과 무관하게 포스 의무 루 기준 판정)
+      const activeList = state.playRunners.filter((r) => !r.out && !r.scored);
+      for (const r of activeList) {
+        const isForcedRunner = (r.isBatter && bNum === 1) || (!r.isBatter && r.origin === bNum - 1);
+        if (force && isForcedRunner && r.cur < bNum - 0.02 && r.cur >= bNum - 1.05) {
+          recordRunnerOut(r, bNum, hb, bNum === 1 ? '땅볼 아웃!' : bNum === 4 ? '홈 포스 아웃!' : '포스 아웃!', `${receiver.pos} 베이스 터치`);
+          if (state.batterOutFlag && state.playOutsRecorded >= 2 && !state.dpChecked) {
+            state.dpChecked = true;
+            showPopup('병살타!!', '더블 플레이 완성!', '#f87171', 1.45);
+          }
+          handled = true;
+          break;
+        }
+      }
+      if (handled) return;
+
+      // 2) 비포스 태그 아웃 또는 런다운(협살) 발동!
+      for (const r of activeList) {
+        const frac = r.cur - Math.floor(r.cur);
+        const nearBase = Math.abs(r.cur - bNum) <= 0.14;
+        const trappedHere = frac > 0.06 && frac < 0.94 && (Math.floor(r.cur) === bNum - 1 || Math.floor(r.cur) === bNum);
+
+        if (nearBase && !r.holding && (r.cur < bNum - 0.015 || r.cur > bNum + 0.015)) {
+          // 견제/도루/홈 보살 아슬아슬한 세이프/아웃 판정
+          if (Math.abs(r.cur - bNum) <= 0.075 && !th.isPickoffThrow) {
+            audio.safe();
+            showPopup('세이프!', `${r.name} ${BASE_LABELS[bNum]} 안착`, '#34d399', 0.95);
+            r.cur = bNum;
+            r.target = bNum;
+            r.lastDir = 0;
+          } else {
+            recordRunnerOut(r, bNum, hb, th.isStealThrow ? '도루 저지 아웃!' : th.isPickoffThrow ? '견제사!!' : '태그 아웃!', `${receiver.pos} 정확 송구`);
+          }
+          handled = true;
+          break;
+        } else if (trappedHere && !state.rundown) {
+          // 루 사이 한가운데 걸림 → 즉시 런다운(협살) 발동!
+          const lo = Math.floor(r.cur);
+          const hi = lo + 1;
+          startRundown(r, lo, hi, receiver);
+          handled = true;
+          break;
+        }
+      }
+
+      if (!handled && (th.isStealThrow || th.isPickoffThrow)) {
+        // 주자가 이미 안전하게 돌아왔거나 다음 루 도달
+        audio.safe();
+        showPopup('세이프!', `${BASE_LABELS[bNum]} 세이프!`, '#34d399', 0.85);
+      }
+    }
+
+    function startRundown(runner, lo, hi, chaser) {
+      if (state.rundown || !runner || runner.out || runner.scored) return;
+      const clampedLo = clamp(lo, 0, 3);
+      const clampedHi = clamp(hi, clampedLo + 1, 4);
+      const covBase = (Math.abs(runner.cur - clampedHi) <= Math.abs(runner.cur - clampedLo)) ? clampedLo : clampedHi;
+      const cover = pickCoverFielderForBase(covBase === 0 ? 4 : covBase, chaser);
+
+      state.rundown = {
+        runner,
+        lo: clampedLo,
+        hi: clampedHi,
+        chaser,
+        cover,
+        tossCount: 0,
+        fakeTimer: 0,
+        fakeFlash: 0,
+        aiActionCd: 0.48,
+      };
+      // 커버 수비수는 반대 루에 즉시 배치 방향으로 이동 준비
+      runner.reversed = false;
+      runner.holding = false;
+      audio.rundownTick();
+      showPopup('⚡ 런다운 협살!', `${BASE_LABELS[clampedLo]} ↔ ${BASE_LABELS[clampedHi]}`, '#fb923c', 1.1);
+      setComm('런다운(협살) 발동!', isUserBatting() ? '↑ 돌파 / ← 페인트 / ↓ 역귀루' : 'SPACE 토스 / ← 페이크 / ↓ 압박');
+      syncHud();
+    }
+
+    // 런다운 중 주자 조작/수비 조작 실행
+    function rundownAction(act) {
+      const rd = state.rundown;
+      if (!rd) return;
+      const r = rd.runner;
+      if (act === 'rd-adv' && isUserBatting()) {
+        if (r.lastDir < 0) r.feintBoost = 0.25;
+        r.holding = false; r.reversed = false;
+        r.target = rd.hi; r.lastDir = 1;
+      } else if (act === 'rd-ret' && isUserBatting()) {
+        if (r.lastDir > 0) r.feintBoost = 0.25;
+        r.holding = false; r.reversed = true;
+        r.target = rd.lo; r.lastDir = -1;
+      } else if (act === 'rd-feint' && isUserBatting()) {
+        r.holding = true; r.lastDir = 0;
+        // AI 수비수가 가끔 조기 송구를 하도록 유도
+        if (Math.random() < 0.45 && !state.activeThrow) {
+          performRundownToss(rd);
+        }
+      } else if (act === 'rd-toss' && !isUserBatting() && !state.activeThrow) {
+        performRundownToss(rd);
+      } else if (act === 'rd-fake' && !isUserBatting()) {
+        if (rd.fakeTimer <= 0 && !state.activeThrow) {
+          rd.fakeFlash = 0.35;
+          rd.fakeTimer = 0.42;
+          r.holding = true;
+          audio.rundownTick();
+          showPopup('페이크 송구!', '주자가 멈칫했습니다!', '#fde047', 0.65);
+        }
+      } else if (act === 'rd-rush' && !isUserBatting()) {
+        rd.aiActionCd = 0.2;
+      }
+    }
+
+    function performRundownToss(rd) {
+      if (state.activeThrow) return;
+      // 토스 3회 이상부터 악송구 실책 확률 상승 (실전 드라마!)
+      const errProb = rd.tossCount >= 5 ? 0.34 : rd.tossCount >= 3 ? 0.20 : 0.03;
+      const isErr = Math.random() < errProb;
+      const covTarget = (Math.hypot(rd.cover.x - BASE_POS[basePosIdx(rd.hi)].x, rd.cover.y - BASE_POS[basePosIdx(rd.hi)].y) <
+                         Math.hypot(rd.cover.x - BASE_POS[basePosIdx(rd.lo)].x, rd.cover.y - BASE_POS[basePosIdx(rd.lo)].y))
+        ? (rd.hi === 4 ? 4 : rd.hi)
+        : (rd.lo === 0 ? 4 : rd.lo);
+      throwBallTo(rd.chaser, rd.cover, covTarget, rd.chaser.arm, isErr, { isRundown: true });
+    }
+
+    function updateRundown(dt) {
+      const rd = state.rundown;
+      if (!rd) return;
+      const r = rd.runner;
+      if (r.out || r.scored) { state.rundown = null; return; }
+
+      if (rd.fakeTimer > 0) {
+        rd.fakeTimer -= dt;
+        if (rd.fakeTimer <= 0 && !isUserBatting()) r.holding = false;
+      }
+      if (rd.fakeFlash > 0) rd.fakeFlash -= dt;
+
+      // 카메라 협살 레인 줌인!
+      const pLo = BASE_POS[basePosIdx(rd.lo)];
+      const pHi = BASE_POS[basePosIdx(rd.hi)];
+      state.camX = lerp(state.camX, (pLo.x + pHi.x) * 0.5, dt * 4);
+      state.camY = lerp(state.camY, (pLo.y + pHi.y) * 0.5, dt * 4);
+      state.camZoom = lerp(state.camZoom, 1.48, dt * 4);
+
+      const rp = runnerWorldPos(r.cur);
+      const chaserSpd = rd.chaser.spd * 1.08;
+      // 유저 요청: 런다운 중 주자 속도는 항상 추격 수비수보다 아주 조금 느리게 (94.5% ~ 97%)
+      const ratio = clamp(0.945 + (r.spdAttr - 65) * 0.0008, 0.945, 0.97);
+      let runSpdMs = chaserSpd * ratio;
+      if (r.feintBoost > 0) {
+        r.feintBoost -= dt;
+        runSpdMs = Math.min(runSpdMs * 1.02, chaserSpd * 0.989);
+      }
+
+      // 주자 이동
+      if (state.pvp || isUserBatting()) {
+        if (r.holding) { /* 멈춤 */ }
+        else if (r.target > r.cur) r.cur = Math.min(rd.hi, r.cur + (runSpdMs / BASE_LEN) * dt);
+        else if (r.target < r.cur) r.cur = Math.max(rd.lo, r.cur - (runSpdMs / BASE_LEN) * dt);
+      } else {
+        // AI 주자 회피 움직임
+        if (rd.fakeTimer <= 0) {
+          const dLo = Math.abs(r.cur - rd.lo);
+          const dHi = Math.abs(r.cur - rd.hi);
+          const chaserToHi = Math.hypot(rd.chaser.x - pHi.x, rd.chaser.y - pHi.y);
+          const chaserToLo = Math.hypot(rd.chaser.x - pLo.x, rd.chaser.y - pLo.y);
+          // 추격 수비수 반대 방향으로 도망치기
+          const runToHi = chaserToLo < chaserToHi;
+          if (runToHi && dHi > 0.02) {
+            r.cur = Math.min(rd.hi, r.cur + (runSpdMs / BASE_LEN) * dt);
+            r.lastDir = 1;
+          } else {
+            r.cur = Math.max(rd.lo, r.cur - (runSpdMs / BASE_LEN) * dt);
+            r.lastDir = -1;
+          }
+        }
+      }
+
+      // 송구 비행 중이 아니면 추격 & 커버 수비수 이동
+      const rpNow = runnerWorldPos(r.cur);
+      if (!state.activeThrow) {
+        const dx = rpNow.x - rd.chaser.x;
+        const dy = rpNow.y - rd.chaser.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 0.05) {
+          rd.chaser.x += (dx / d) * chaserSpd * dt;
+          rd.chaser.y += (dy / d) * chaserSpd * dt;
+        }
+        // 커버 수비수는 반대편 루로 위치 정렬
+        const chaserDistToHi = Math.hypot(rd.chaser.x - pHi.x, rd.chaser.y - pHi.y);
+        const covAnchor = (chaserDistToHi < Math.hypot(rd.chaser.x - pLo.x, rd.chaser.y - pLo.y)) ? pLo : pHi;
+        const cx = lerp(covAnchor.x, rpNow.x, 0.22);
+        const cy = lerp(covAnchor.y, rpNow.y, 0.22);
+        const cdx = cx - rd.cover.x, cdy = cy - rd.cover.y;
+        const cd = Math.hypot(cdx, cdy);
+        if (cd > 0.25) {
+          const mv = Math.min(cd, rd.cover.spd * 1.15 * dt);
+          rd.cover.x += (cdx / cd) * mv;
+          rd.cover.y += (cdy / cd) * mv;
+        }
+        if (state.hitBall) {
+          state.hitBall.x = rd.chaser.x;
+          state.hitBall.y = rd.chaser.y;
+        }
+
+        // 태그 아웃 체크!
+        if (Math.hypot(rd.chaser.x - rpNow.x, rd.chaser.y - rpNow.y) <= RUNDOWN_TAG_RADIUS) {
+          recordRunnerOut(r, rd.hi, state.hitBall, '런다운 태그 아웃!', `${rd.chaser.pos} 협살 완성`);
+          return;
+        }
+
+        // AI 수비 토스 판단 (유저 공격 시)
+        if (!state.pvp && isUserBatting()) {
+          rd.aiActionCd -= dt;
+          if (rd.aiActionCd <= 0) {
+            const runnerHeadingToCov = Math.hypot(rpNow.x - covAnchor.x, rpNow.y - covAnchor.y) <
+                                       Math.hypot(rpNow.x - rd.chaser.x, rpNow.y - rd.chaser.y) * 1.15;
+            if (runnerHeadingToCov && Math.random() < 0.72) {
+              performRundownToss(rd);
+            }
+            rd.aiActionCd = rand(0.32, 0.56);
+          }
+        }
+      }
+
+      // 주자가 안전하게 루에 도착했는지 확인!
+      if (r.cur <= rd.lo + 0.025 && rd.lo > 0) {
+        r.cur = rd.lo; r.target = rd.lo; r.reversed = false; r.holding = false; r.lastDir = 0;
+        state.rundown = null;
+        audio.safe();
+        showPopup('협살 탈출 세이프!', `${BASE_LABELS[rd.lo]} 귀루 성공!`, '#34d399', 1.15);
+      } else if (r.cur >= rd.hi - 0.025) {
+        r.cur = rd.hi; r.target = rd.hi; r.reversed = false; r.holding = false; r.lastDir = 0;
+        if (rd.hi === 4) {
+          r.scored = true;
+          addRun(state.half === 'top', 1);
+          showPopup('홈 쇄도 득점!!', `${r.name} 협살 돌파!`, '#fde047', 1.35);
+          audio.cheer();
+          if (checkWalkoffEnd()) state.pendingGameEnd = true;
+        } else {
+          audio.safe();
+          showPopup('협살 돌파 세이프!', `${BASE_LABELS[rd.hi]} 세이프!`, '#34d399', 1.15);
+        }
+        state.rundown = null;
+      }
+    }
+
+    // ===== 14. 인플레이 적극 수비 AI (병살 6-4-3, 홈 보살, 런다운 전환) =====
+    function tryActiveDefense() {
+      const hb = state.hitBall;
+      if (!hb || hb.isHR || !hb.heldBy || state.activeThrow || state.rundown) return;
+      const holder = hb.heldBy;
+      if (holder.pivotTimer > 0) return;
+
+      // 도루·견제 송구 도착 후 루 사이에 멈추거나 되돌아가는 주자 있으면 추격/런다운 연결!
+      if ((hb.isStealPlay || hb.isPickoff) && !hb.looseBall) {
+        const stuck = state.playRunners.find((r) => {
+          if (r.out || r.scored) return false;
+          const frac = r.cur - Math.floor(r.cur);
+          return frac > 0.06 && frac < 0.94 && (r.holding || r.lastDir < 0);
+        });
+        if (!stuck) return;
+        const rp = runnerWorldPos(stuck.cur);
+        const lo = Math.floor(stuck.cur);
+        const hi = lo + 1;
+        if (Math.hypot(holder.x - rp.x, holder.y - rp.y) < 12.5) {
+          startRundown(stuck, lo, hi, holder);
+        } else {
+          const cov = pickCoverFielderForBase(hi, holder);
+          throwBallTo(holder, cov, hi, holder.arm, false, {});
+        }
+        return;
+      }
+
+      // 1) 홈 쇄도 주자 보살 시도!
+      const homeRunThreat = state.playRunners.find((r) => !r.out && !r.scored && r.cur >= 2.85 && r.cur < 3.92 && r.target >= 4);
+      if (homeRunThreat && holder.pos !== 'C') {
+        const cov = pickCoverFielderForBase(4, holder);
+        throwBallTo(holder, cov, 4, holder.arm, false, {});
+        return;
+      }
+
+      // 2) 루 사이에 멈춤/역주행 중인 주자 협살 전환
+      const trapped = state.playRunners.find((r) => {
+        if (r.out || r.scored) return false;
+        const frac = r.cur - Math.floor(r.cur);
+        return frac > 0.06 && frac < 0.94 && (r.holding || r.lastDir < 0 || !isForcedAtBase(Math.floor(r.cur) + 1));
+      });
+      if (trapped) {
+        const rp = runnerWorldPos(trapped.cur);
+        const lo = Math.floor(trapped.cur);
+        const hi = lo + 1;
+        if (Math.hypot(holder.x - rp.x, holder.y - rp.y) <= 13.0 && !isForcedAtBase(hi)) {
+          startRundown(trapped, lo, hi, holder);
+          return;
+        }
+      }
+
+      // 3) 선행 포스 아웃 & 병살(6-4-3 / 만루 홈 포스)
+      const findForcedRunnerForBase = (b) => state.playRunners.find((r) => {
+        if (r.out || r.scored) return false;
+        const isFR = (r.isBatter && b === 1) || (!r.isBatter && r.origin === b - 1);
+        return isFR && r.cur >= b - 1.05 && r.cur < b - 0.02;
+      });
+      const leadForce = [4, 3, 2, 1].find((b) => isForcedAtBase(b) && Boolean(findForcedRunnerForBase(b)));
+      if (leadForce) {
+        const bp = BASE_POS[basePosIdx(leadForce)];
+        if (Math.hypot(holder.x - bp.x, holder.y - bp.y) <= 3.6) {
+          const runner = findForcedRunnerForBase(leadForce);
+          if (runner) {
+            recordRunnerOut(runner, leadForce, hb, leadForce === 1 ? '땅볼 아웃!' : leadForce === 4 ? '홈 포스 아웃!' : '포스 아웃!', `${holder.pos} 베이스 터치`);
+            holder.pivotTimer = 0.14;
+            if (state.batterOutFlag && state.playOutsRecorded >= 2 && !state.dpChecked) {
+              state.dpChecked = true;
+              showPopup('병살타!!', '더블 플레이 완성!', '#f87171', 1.45);
+            }
+            return;
+          }
+        } else {
+          const cov = pickCoverFielderForBase(leadForce, holder);
+          throwBallTo(holder, cov, leadForce, holder.arm, false, {});
+          return;
+        }
+      }
+
+      // 4) 비포스 상황에서도 진루 중인 주자 저격 송구 (유저 수비일 때는 자동 지연 후 보완)
+      const advRunner = state.playRunners.find((r) => !r.out && !r.scored && r.target > r.cur + 0.08 && r.cur < 3.9);
+      if (advRunner && (!state.pvp && isUserBatting())) {
+        const tBase = clamp(Math.ceil(advRunner.cur), 1, 4);
+        const cov = pickCoverFielderForBase(tBase, holder);
+        if (cov && cov !== holder) throwBallTo(holder, cov, tBase, holder.arm, false, {});
+      }
+    }
+
+    function issueBaseOrder(cmd) {
+      if (state.phase !== 'field') return;
+      if (state.rundown) {
+        if (cmd === 'adv' || cmd === 'all') rundownAction('rd-adv');
+        else if (cmd === 'ret') rundownAction('rd-ret');
+        else if (cmd === 'hold') rundownAction('rd-feint');
+        return;
+      }
+      state.playRunners.forEach((r) => {
+        if (r.out || r.scored) return;
+        if (cmd === 'all' || cmd === 'adv') {
+          r.holding = false;
+          r.reversed = false;
+          if (r.cur < 3.99) r.target = Math.min(4, Math.floor(r.cur + 0.02) + 1);
+          r.lastDir = 1;
+        } else if (cmd === 'ret') {
+          if (r.isBatter && r.cur <= 1.0) return;
+          r.holding = false;
+          r.reversed = true;
+          r.target = Math.max(0, Math.floor(r.cur - 0.02));
+          r.lastDir = -1;
+        } else if (cmd === 'hold') {
+          const frac = r.cur - Math.floor(r.cur);
+          if (frac > 0.05 && frac < 0.95) {
+            r.holding = true;
+            r.lastDir = 0;
+          }
+        }
+      });
+    }
+
+    // ===== 15. 메인 필드 업데이트 루프 =====
+    function updateFieldPlay(dt) {
+      const hb = state.hitBall;
+      if (!hb) return;
+      state.playTimer += dt;
+      const isControlledSBPO = (hb.isStealPlay || hb.isPickoff) && !hb.looseBall;
+
+      // 1) 타구 물리 스텝 (120Hz 서브스텝으로 노란색 원 오차 제거 & 담장 리바운드 정밀 처리)
+      if (!hb.heldBy && !state.activeThrow && !isControlledSBPO && !hb.isHR) {
+        let rem = dt;
+        while (rem > 0) {
+          const step = Math.min(rem, FIXED_DT);
+          rem -= step;
+          const ev = stepBallPhysics(hb, step);
+
+          if (ev === 'hr') {
+            hb.isHR = true;
+            hb.vx = 0; hb.vy = 0; hb.vz = 0;
+            showPopup('HOME RUN!!', '담장을 넘어갑니다!', '#fde047', 1.7);
+            audio.hr();
+            state.playRunners.forEach((r) => { if (!r.out && !r.scored) r.target = 4; });
+            break;
+          }
+          if (ev === 'wall') {
+            audio.glove();
+            setComm('담장 직격 리바운드!', '라이브 볼 계속!');
+            // 외야 담장 맞으면 모든 주자 적극 진루!
+            if (!state.pvp && !isUserBatting()) {
+              state.playRunners.forEach((r) => {
+                if (!r.out && !r.scored && r.cur < 3.99) r.target = Math.min(4, Math.floor(r.cur) + 1);
+              });
+            }
+          }
+
+          // 노란색 낙하 원(CATCH_ZONE_RADIUS = 2.6m) 내부에 있는 수비수만 직선타/뜬공 포구 가능!
+          if (!hb.bounced && !hb.wallHit && !hb.heldBy && hb.pred && !hb.pred.isHR && hb.z <= 2.95) {
+            const dToPred = Math.hypot(hb.x - hb.pred.x, hb.y - hb.pred.y);
+            if (dToPred <= CATCH_ZONE_RADIUS) {
+              const catcher = state.fielders.find((f) => {
+                const fInYellow = Math.hypot(f.x - hb.pred.x, f.y - hb.pred.y) <= CATCH_ZONE_RADIUS;
+                return fInYellow && Math.hypot(f.x - hb.x, f.y - hb.y) <= CATCH_ZONE_RADIUS;
+              });
+              if (catcher) {
+                hb.heldBy = catcher;
+                hb.x = catcher.x; hb.y = catcher.y; hb.z = 1.6;
+                audio.glove();
+                const batRunner = state.playRunners.find((r) => r.isBatter);
+                if (batRunner) recordRunnerOut(batRunner, 1, hb, '플라이 아웃!', `${catcher.pos} 노란 존 포구`);
+                break;
+              }
+            }
+          }
+        }
+        if (Math.random() < 0.72) hb.trail.push({ x: hb.x, y: hb.y, z: hb.z });
+        if (hb.trail.length > 26) hb.trail.shift();
+      }
+
+      // 2) 송구 비행 갱신
+      if (state.activeThrow) {
+        const th = state.activeThrow;
+        th.t += dt;
+        const p = clamp(th.t / th.dur, 0, 1);
+        hb.x = lerp(th.sx, th.tx, p);
+        hb.y = lerp(th.sy, th.ty, p);
+        hb.z = 1.5 + Math.sin(p * Math.PI) * (th.isRundown ? 0.65 : clamp(Math.hypot(th.tx - th.sx, th.ty - th.sy) * 0.08, 0.8, 3.2));
+        th.trail.push({ x: hb.x, y: hb.y, z: hb.z });
+        if (th.trail.length > 14) th.trail.shift();
+        if (p >= 1) resolveThrowArrival();
+      }
+
+      // 3) 수비수 즉시 추적 이동 (런다운 중에는 updateRundown이 담당)
+      if (!state.rundown && !isControlledSBPO) {
+        state.fielders.forEach((f) => {
+          if (f.pivotTimer > 0) f.pivotTimer -= dt;
+        });
+
+        // 공을 잡으러 갈 가장 가까운 야수 선택
+        if (!hb.heldBy && !state.activeThrow && !hb.isHR) {
+          const chaseTx = (!hb.bounced && !hb.wallHit && hb.pred && !hb.pred.isHR) ? hb.pred.x : hb.x;
+          const chaseTy = (!hb.bounced && !hb.wallHit && hb.pred && !hb.pred.isHR) ? hb.pred.y : hb.y;
+          let closest = null, bestD = 9999;
+          state.fielders.forEach((f) => {
+            const d = Math.hypot(f.x - chaseTx, f.y - chaseTy);
+            if (d < bestD) { bestD = d; closest = f; }
+          });
+          state.fielders.forEach((f) => {
+            if (f === closest) {
+              const dx = chaseTx - f.x, dy = chaseTy - f.y;
+              const d = Math.hypot(dx, dy);
+              if (d > 0.25) {
+                const mv = Math.min(d, f.spd * dt);
+                f.x += (dx / d) * mv;
+                f.y += (dy / d) * mv;
+              }
+            } else {
+              // 베이스 커버 복귀 지원
+              const covIdx = { '1B': 1, '2B': 2, '3B': 3, 'C': 0, 'SS': 2 }[f.pos];
+              const tx = covIdx != null ? BASE_POS[covIdx].x : f.homeX;
+              const ty = covIdx != null ? BASE_POS[covIdx].y : f.homeY;
+              const dx = tx - f.x, dy = ty - f.y;
+              const d = Math.hypot(dx, dy);
+              if (d > 0.6) {
+                const mv = Math.min(d, f.spd * 0.78 * dt);
+                f.x += (dx / d) * mv;
+                f.y += (dy / d) * mv;
+              }
+            }
+          });
+        }
+      }
+
+      // 4) 땅볼 / 바운드 볼 수습 판정 (직선타/뜬공은 위 120Hz 노란 존 안에서만 포구됨!)
+      if (!hb.heldBy && !state.activeThrow && !isControlledSBPO && !hb.isHR && (hb.bounced || hb.wallHit)) {
+        if (hb.z <= 2.2) {
+          const scooper = state.fielders.find((f) => Math.hypot(f.x - hb.x, f.y - hb.y) <= 2.0);
+          if (scooper) {
+            hb.heldBy = scooper;
+            hb.x = scooper.x; hb.y = scooper.y; hb.z = 1.4;
+            hb.vx = 0; hb.vy = 0; hb.vz = 0;
+            audio.glove();
+          }
+        }
+      }
+
+      // 5) 주자 이동 (런다운 중인 주자는 updateRundown이 담당)
+      state.playRunners.forEach((r) => {
+        if (r.out || r.scored) return;
+        if (state.rundown && state.rundown.runner === r) return;
+
+        // AI 공격 시 공이 땅에 떨어지면 추가 진루 판단
+        if (!state.pvp && !isUserBatting() && !isControlledSBPO && (hb.bounced || hb.wallHit) && !r.holding && r.cur < 3.99 && !hb.isHR) {
+          if (r.target <= r.cur && !hb.heldBy && r.origin < 3) {
+            r.target = Math.floor(r.cur) + 1;
+            r.lastDir = 1;
+          }
+        }
+
+        if (r.holding) return;
+        // 타자주자 1루 전력 질주 1.16배 부스트!
+        const boost = (r.isBatter && r.cur < 1.0) ? BATTER_FIRST_BOOST : 1.0;
+        const baseSpd = clamp(r.spdAttr * RUNNER_SPD_FACTOR * boost, 0.24, 0.42);
+        if (r.cur < r.target) {
+          r.cur = Math.min(r.target, r.cur + baseSpd * dt);
+          r.lastDir = 1;
+        } else if (r.cur > r.target) {
+          r.cur = Math.max(r.target, r.cur - baseSpd * dt);
+          r.lastDir = -1;
+        } else {
+          r.lastDir = 0;
+        }
+        // 홈인 득점 처리!
+        if (r.cur >= 3.99 && !r.scored) {
+          r.scored = true;
+          r.cur = 4;
+          addRun(state.half === 'top', 1);
+          if (!hb.isHR) {
+            showPopup('득점!', `${r.name} 홈인!`, '#fde047', 1.1);
+            audio.cheer();
+          }
+          if (checkWalkoffEnd()) state.pendingGameEnd = true;
+        }
+      });
+
+      // 6) 런다운 또는 적극 수비 AI (매 프레임 정확히 1회만 호출!)
+      if (state.rundown) {
+        updateRundown(dt);
+      } else {
+        tryActiveDefense();
+        // 필드 카메라 추적
+        const focusX = hb.isHR ? 0 : hb.x * 0.45;
+        const focusY = hb.isHR ? 60 : clamp(hb.y * 0.65 + 18, 22, 85);
+        state.camX = lerp(state.camX, focusX, dt * 3.2);
+        state.camY = lerp(state.camY, focusY, dt * 3.2);
+        state.camZoom = lerp(state.camZoom, hb.isHR ? 0.92 : (isControlledSBPO ? 1.18 : 1.0), dt * 3.0);
+      }
+
+      // 7) 종료 조건 점검 (움직이는 주자/송구/런다운이 남아 있으면 절대 조기 종료 금지!)
+      const anyMoving = state.playRunners.some((r) => !r.out && !r.scored && (
+        (r.cur - Math.floor(r.cur) > 0.03 && r.cur - Math.floor(r.cur) < 0.97) || Math.abs(r.target - r.cur) > 0.02
+      ));
+      const alivePlay = Boolean(state.activeThrow || state.rundown || anyMoving);
+
+      if (state.outs >= 3 || state.pendingGameEnd) {
+        if (!state.activeThrow && !state.rundown) finishFieldPlay();
+        return;
+      }
+
+      if (hb.isHR) {
+        if (!anyMoving) finishFieldPlay();
+        return;
+      }
+
+      if (hb.heldBy && !alivePlay) {
+        state.deadBallWait += dt;
+        if (state.deadBallWait >= 0.42) finishFieldPlay();
+      } else {
+        state.deadBallWait = 0;
+      }
+
+      // 비상 안전 타임아웃 (어떤 물리 상황에서도 영구 멈춤 방지)
+      if (state.playTimer > 16) finishFieldPlay();
+    }
+
+    function finishFieldPlay() {
+      const hb = state.hitBall;
+      const isStealOrPick = Boolean(hb && (hb.isStealPlay || hb.isPickoff));
+      const bat = getCurrentBatter();
+      const batRunner = state.playRunners.find((r) => r.isBatter);
+
+      // 안타 집계
+      if (!isStealOrPick && hb && !hb.isBunt && batRunner && !batRunner.out) {
+        getBatStats().h += 1;
+      }
+
+      // 최종 베이스 배치 갱신 (동일 루 중복 덮어쓰기 방지!)
+      const newBases = [null, null, null, null];
+      const aliveEnd = state.playRunners.filter((r) => !r.out && !r.scored);
+      aliveEnd.sort((a, b) => b.cur - a.cur);
+      aliveEnd.forEach((r) => {
+        let b = clamp(Math.round(r.cur), 1, 3);
+        while (b > 1 && newBases[b]) b -= 1;
+        if (!newBases[b]) {
+          newBases[b] = { name: r.name, spdAttr: r.spdAttr, batterObj: r.batterObj };
+        }
+      });
+      state.bases = newBases;
+
+      state.rundown = null;
+      state.activeThrow = null;
+      state.hitBall = null;
+      state.playRunners = [];
+      state.camZoom = 1.0;
+
+      if (state.pendingGameEnd || state.outs >= 3) {
+        state.phase = 'resolve';
+        state.resolveEndAtBat = true;
+        state.resolveTimer = 0.85;
+      } else if (isStealOrPick && !state.stealPendingBatterEnd) {
+        // 일반 도루/견제 완료 → 같은 타자 카운트 그대로 계속!
+        prepareAtBat(false);
+      } else {
+        state.phase = 'resolve';
+        state.resolveEndAtBat = true;
+        state.resolveTimer = 0.95;
+      }
+      syncHud();
+    }
+
+    // ===== 16. 렌더링: 투구 화면 (기존 중계 시점 + 축소 ABS 존 + 순백색 확대 공) =====
+    function renderPitchView() {
+      const bat = getCurrentBatter();
+      const pit = getCurrentPitcher();
+      const L = getPitchSceneLayout(bat);
+      const {
+        zoneX, zoneY, zoneW, zoneH,
+        plateX, plateY, moundX, moundY,
+        fieldTopY, wallTopY, standTopY,
+        pitcherScale, batterScale, catcherScale, umpScale,
+      } = L;
+
+      // 1) 하늘 그라데이션 & 구장 조명
+      const sky = ctx.createLinearGradient(0, 0, 0, standTopY + 30);
+      sky.addColorStop(0, '#0c2344');
+      sky.addColorStop(0.65, '#1d4c86');
+      sky.addColorStop(1, '#3b82c4');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, viewW, standTopY + 25);
+
+      // 라이트 타워
+      [viewW * 0.16, viewW * 0.84].forEach((lx) => {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(lx - 4, 24, 8, standTopY - 12);
+        const glow = ctx.createRadialGradient(lx, 24, 4, lx, 24, 58);
+        glow.addColorStop(0, 'rgba(255,255,235,0.92)');
+        glow.addColorStop(0.35, 'rgba(255,245,190,0.35)');
+        glow.addColorStop(1, 'rgba(255,245,190,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(lx, 24, 58, 0, Math.PI * 2); ctx.fill();
+      });
+
+      // 2) 관중석 & 전광판
+      ctx.fillStyle = '#142642';
+      ctx.fillRect(0, standTopY, viewW, wallTopY - standTopY + 4);
+      // 관중 점 패턴 (고정 시드 유사 분포)
+      for (let i = 0; i < 110; i++) {
+        const cx = ((i * 73) % viewW);
+        const cy = standTopY + 6 + ((i * 29) % Math.max(12, wallTopY - standTopY - 10));
+        ctx.fillStyle = i % 5 === 0 ? state.home.color : i % 5 === 1 ? state.away.color : 'rgba(226,232,240,0.35)';
+        ctx.fillRect(cx, cy, 4, 4);
+      }
+
+      // 3) 외야 펜스 & 노란 상단선
+      ctx.fillStyle = '#0d3b2e';
+      ctx.fillRect(0, wallTopY, viewW, fieldTopY - wallTopY + 2);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(0, wallTopY, viewW, 3);
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.font = '700 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('120M', plateX, wallTopY + 17);
+      ctx.fillText('95M', viewW * 0.14, wallTopY + 17);
+      ctx.fillText('95M', viewW * 0.86, wallTopY + 17);
+
+      // 4) 잔디 필드 & 줄무늬
+      const grass = ctx.createLinearGradient(0, fieldTopY, 0, viewH);
+      grass.addColorStop(0, '#1f6f3b');
+      grass.addColorStop(0.55, '#195c31');
+      grass.addColorStop(1, '#124224');
+      ctx.fillStyle = grass;
+      ctx.fillRect(0, fieldTopY, viewW, viewH - fieldTopY);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.045)';
+      for (let s = 0; s < 10; s += 2) {
+        ctx.fillRect((viewW / 10) * s, fieldTopY, viewW / 10, viewH - fieldTopY);
+      }
+
+      // 5) 내야 흙 (기존 중계 원근)
+      ctx.fillStyle = '#a06a3f';
+      ctx.beginPath();
+      ctx.ellipse(plateX, plateY + 118, viewW * 0.50, (viewH - moundY) * 0.44, 0, Math.PI, 0, false);
+      ctx.lineTo(viewW, viewH);
+      ctx.lineTo(0, viewH);
+      ctx.closePath();
+      ctx.fill();
+
+      // 파울 라인
+      ctx.strokeStyle = 'rgba(255,255,255,0.68)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(plateX - 18, plateY + 10);
+      ctx.lineTo(0, fieldTopY + 14);
+      ctx.moveTo(plateX + 18, plateY + 10);
+      ctx.lineTo(viewW, fieldTopY + 14);
+      ctx.stroke();
+
+      // 마운드 흙 & 투수판
+      ctx.fillStyle = '#b47b4a';
+      ctx.beginPath();
+      ctx.ellipse(moundX, moundY, 38, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(moundX - 9, moundY - 2, 18, 3.5);
+
+      // 6) 투수 렌더링 (ABS 존 위 선명한 전신!)
+      drawPitcherSprite(moundX, moundY, getPitTeam().color, pit.hand, state.phase === 'pitch' && state.pitch ? state.pitch.t / state.pitch.dur : 0, pitcherScale);
+
+      // 7) 홈플레이트 (43.18cm vs ABS 47.18cm 정확 비율)
+      const pw = zoneW * (PLATE_WIDTH_M / ABS_WIDTH_M);
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(plateX - pw / 2, plateY - 6);
+      ctx.lineTo(plateX + pw / 2, plateY - 6);
+      ctx.lineTo(plateX + pw / 2, plateY + 1);
+      ctx.lineTo(plateX, plateY + 10);
+      ctx.lineTo(plateX - pw / 2, plateY + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 8) 타자 (기존 중계 스케일 + 타격 스윙 애니메이션)
+      const batSide = bat.hand === 'L' ? 1 : -1;
+      drawBatterSprite(plateX + batSide * (zoneW / 2 + 38), plateY - 2, getBatTeam().color, bat.hand, state.swingTimer, batterScale);
+
+      // 9) 포수 & 주심 (기존 중계 크기; 타격 후 비켜나며 반투명)
+      const shiftAmt = state.catcherShift * 120;
+      const cAlpha = state.catcherShift > 0.1 ? 0.28 : 0.88;
+      drawCatcherSprite(plateX, plateY + 36, catcherScale, getPitTeam().color, shiftAmt, cAlpha);
+      drawUmpireSprite(plateX - batSide * 52, plateY + 16, state.umpShift * 90, cAlpha * 0.9, umpScale);
+
+      // 10) 2026 KBO 공식 축소 ABS 스트라이크 존 (최상단 반투명 선명 레이어)
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.fillRect(zoneX, zoneY, zoneW, zoneH);
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.86)';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(zoneX, zoneY, zoneW, zoneH);
+      // 미세 3x3 보조선
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 0.8;
+      for (let i = 1; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(zoneX + (zoneW * i) / 3, zoneY);
+        ctx.lineTo(zoneX + (zoneW * i) / 3, zoneY + zoneH);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(zoneX, zoneY + (zoneH * i) / 3);
+        ctx.lineTo(zoneX + zoneW, zoneY + (zoneH * i) / 3);
+        ctx.stroke();
+      }
+
+      // 11) 타자/투수 조준 커서
+      if (state.phase === 'ready' || state.phase === 'gauge' || state.phase === 'pitch') {
+        const cx = L.zoneCenterX + state.aimX * L.pxPerMeterX;
+        const cy = zoneY + zoneH - ((L.zm.midY + state.aimY - L.zm.bottom) / L.zm.height) * zoneH;
+        ctx.strokeStyle = isUserBatting() ? '#fde047' : '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, isUserBatting() ? 10 : 8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx - 13, cy); ctx.lineTo(cx - 6, cy);
+        ctx.moveTo(cx + 6, cy); ctx.lineTo(cx + 13, cy);
+        ctx.moveTo(cx, cy - 13); ctx.lineTo(cx, cy - 6);
+        ctx.moveTo(cx, cy + 6); ctx.lineTo(cx, cy + 13);
+        ctx.stroke();
+      }
+
+      // 12) 순백색 확대 투구 공 & 잔상 (물리 ABS 반지름 유지, 시각적 반지름 4.0px → 11.8px!)
+      if (state.pitch) {
+        const p = state.pitch;
+        const prog = clamp(p.t / p.dur, 0, 1);
+        const eased = prog * prog * 0.25 + prog * 0.75;
+        const targetScreenX = L.zoneCenterX + p.finalX * L.pxPerMeterX;
+        const targetScreenY = zoneY + zoneH - ((p.finalY - L.zm.bottom) / L.zm.height) * zoneH;
+        const curve = Math.sin(prog * Math.PI);
+        const bx = lerp(L.releaseX, targetScreenX, eased) - p.breakX * L.pxPerMeterX * 0.5 * curve;
+        const by = lerp(L.releaseY, targetScreenY, eased) - p.breakZ * L.pxPerMeterY * 0.45 * curve;
+        const br = lerp(4.0, 11.8, eased);
+
+        p.trail.push({ x: bx, y: by, r: br });
+        if (p.trail.length > 9) p.trail.shift();
+
+        // 순백색 잔상
+        for (let i = 0; i < p.trail.length - 1; i++) {
+          const tp = p.trail[i];
+          const a = ((i + 1) / p.trail.length) * 0.34;
+          ctx.fillStyle = `rgba(255, 255, 255, ${a})`;
+          ctx.beginPath(); ctx.arc(tp.x, tp.y, tp.r * 0.78, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // 은은한 광채 + 순백색 야구공 (붉은 실밥/어두운 테두리 없이 또렷하게!)
+        const glow = ctx.createRadialGradient(bx, by, br * 0.3, bx, by, br * 1.55);
+        glow.addColorStop(0, 'rgba(255,255,255,0.72)');
+        glow.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(bx, by, br * 1.55, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    function drawPitcherSprite(x, y, col, hand, prog, sc = 1) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(sc, sc);
+      // 그림자
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath(); ctx.ellipse(0, 2, 16, 5, 0, 0, Math.PI * 2); ctx.fill();
+      // 다리
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-9, -34, 7, 34);
+      ctx.fillRect(2, -34, 7, 34);
+      // 상의
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.roundRect(-14, -68, 28, 36, 7); ctx.fill();
+      // 팔 스윙
+      const armSign = hand === 'L' ? 1 : -1;
+      const armAng = lerp(-1.2, 0.9, clamp(prog * 1.6, 0, 1));
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(armSign * 12, -62);
+      ctx.lineTo(armSign * (16 + Math.cos(armAng) * 14), -62 - Math.sin(armAng) * 20);
+      ctx.stroke();
+      // 머리 & 모자
+      ctx.fillStyle = '#f1c27d';
+      ctx.beginPath(); ctx.arc(0, -78, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(0, -80, 10.5, Math.PI, 0); ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBatterSprite(x, y, col, hand, swingT, sc = 1) {
+      ctx.save();
+      ctx.translate(x, y);
+      const dir = hand === 'L' ? -1 : 1; // 방망이가 플레이트를 향함
+      ctx.scale(dir * sc, sc);
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.beginPath(); ctx.ellipse(0, 2, 22, 7, 0, 0, Math.PI * 2); ctx.fill();
+      // 바지
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(-11, -50, 9, 50);
+      ctx.fillRect(2, -50, 9, 50);
+      // 유니폼 상의
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.roundRect(-17, -96, 34, 48, 9); ctx.fill();
+      // 헬멧
+      ctx.fillStyle = '#f1c27d';
+      ctx.beginPath(); ctx.arc(0, -108, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(0, -110, 13, Math.PI * 0.9, Math.PI * 0.1); ctx.fill();
+      // 배트 스윙
+      const rot = swingT > 0 ? lerp(-1.1, 1.5, 1 - swingT / 0.28) : -0.9;
+      ctx.save();
+      ctx.translate(-8, -82);
+      ctx.rotate(rot);
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-42, -34); ctx.stroke();
+      ctx.restore();
+      ctx.restore();
+    }
+
+    function drawCatcherSprite(x, y, sc, col, shiftX, alpha) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x + shiftX, y);
+      ctx.scale(sc, sc);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.ellipse(0, 26, 26, 8, 0, 0, Math.PI * 2); ctx.fill();
+      // 레그가드 / 하체
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath(); ctx.roundRect(-20, 4, 15, 22, 6); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(5, 4, 15, 22, 6); ctx.fill();
+      // 프로텍터 몸통 (포수 뒷모습 실루엣)
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.roundRect(-21, -24, 42, 34, 11); ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.roundRect(-15, -18, 30, 22, 7); ctx.fill();
+      // 포수 미트 (왼손)
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath(); ctx.arc(-25, -10, 9, 0, Math.PI * 2); ctx.fill();
+      // 헬멧 & 마스크
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath(); ctx.arc(0, -34, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(0, -34, 13, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawUmpireSprite(x, y, shiftX, alpha, sc = 1) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x - shiftX, y);
+      ctx.scale(sc, sc);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath(); ctx.ellipse(0, 4, 16, 5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.roundRect(-14, -46, 28, 48, 8); ctx.fill();
+      ctx.fillStyle = '#334155';
+      ctx.beginPath(); ctx.arc(0, -56, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // ===== 17. 렌더링: 필드 화면 (홈플레이트 뒤 3D 원근 중계 시점 + 노란 낙하 존 1:1 + 런다운) =====
+    function renderFieldView() {
+      const hb = state.hitBall;
+      const isNarrow = viewW <= 640;
+      const zoom = clamp(state.camZoom || 1, 0.88, 1.55);
+      const dolly = clamp((zoom - 1) * 0.52, 0, 0.42);
+
+      // 홈플레이트 뒤 3D 중계 카메라 배치 (타구 방향 부드럽게 추적, 런다운 시 협살 레인 줌인)
+      const panX = clamp(state.camX || 0, -45, 45);
+      const panY = clamp(state.camY || 38, 8, 92);
+      const camPos = {
+        x: lerp(panX * 0.24, panX * 0.52, dolly),
+        y: Math.min(-10.0, lerp(-17.5, panY - 30.0, dolly)),
+        z: lerp(12.6, 10.8, dolly),
+      };
+      const target = {
+        x: lerp(panX * 0.36, panX * 0.68, dolly),
+        y: lerp(26.0, Math.max(15.0, panY), dolly),
+        z: 0,
+      };
+
+      // 카메라 직교 기저 벡터 (F: 전방, R: 우측, U: 상단)
+      const norm3 = (v) => {
+        const l = Math.hypot(v.x, v.y, v.z) || 1;
+        return { x: v.x / l, y: v.y / l, z: v.z / l };
+      };
+      const cross3 = (a, b) => ({
+        x: a.y * b.z - a.z * b.y,
+        y: a.z * b.x - a.x * b.z,
+        z: a.x * b.y - a.y * b.x,
+      });
+      const F = norm3({ x: target.x - camPos.x, y: target.y - camPos.y, z: target.z - camPos.z });
+      const R = norm3(cross3(F, { x: 0, y: 0, z: 1 }));
+      const U = cross3(R, F);
+
+      const focal = clamp(Math.min(viewH * 0.72, viewW * 0.76), 235, 540) * lerp(1.0, 1.12, clamp(zoom - 1, 0, 0.45));
+      const centerX = viewW * 0.5;
+      const centerY = viewH * (isNarrow ? 0.47 : 0.48);
+
+      // 월드 좌표 (wx, wy, wz) → 화면 좌표 (sx, sy, cz, scale)
+      const project = (wx, wy, wz = 0) => {
+        const dx = wx - camPos.x;
+        const dy = wy - camPos.y;
+        const dz = wz - camPos.z;
+        const cz = dx * F.x + dy * F.y + dz * F.z;
+        if (cz <= 0.6) return null;
+        const cx = dx * R.x + dy * R.y + dz * R.z;
+        const cy = dx * U.x + dy * U.y + dz * U.z;
+        return {
+          x: centerX + (cx / cz) * focal,
+          y: centerY - (cy / cz) * focal,
+          cz,
+          scale: focal / cz,
+        };
+      };
+
+      // 다각형 채우기/선 그리기 헬퍼
+      const tracePoly = (pts3) => {
+        let started = false;
+        ctx.beginPath();
+        for (let i = 0; i < pts3.length; i++) {
+          const p = project(pts3[i][0], pts3[i][1], pts3[i][2] || 0);
+          if (!p) continue;
+          if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+          else ctx.lineTo(p.x, p.y);
+        }
+        return started;
+      };
+
+      // 원근 지평선 높이 계산
+      const hzPt = project(camPos.x + F.x * 1600, camPos.y + F.y * 1600, camPos.z);
+      const horizonY = clamp(hzPt ? hzPt.y : viewH * 0.27, 46, viewH * 0.44);
+
+      // 1) 밤하늘 그라데이션 & 구장 조명타워
+      const sky = ctx.createLinearGradient(0, 0, 0, horizonY + 18);
+      sky.addColorStop(0, '#0a1f3d');
+      sky.addColorStop(0.62, '#1b4982');
+      sky.addColorStop(1, '#3b82c4');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, viewW, horizonY + 24);
+
+      // 홈런 시 하늘 황금빛 플래시
+      if (hb && hb.isHR) {
+        const pulse = 0.14 + 0.08 * Math.sin(state.simTime * 10);
+        ctx.fillStyle = `rgba(253, 224, 71, ${pulse})`;
+        ctx.fillRect(0, 0, viewW, horizonY + 24);
+      }
+
+      // 3D 원근 라이트 타워 (좌·우 외야 상단)
+      [[-62, 118], [62, 118]].forEach(([lx, ly]) => {
+        const bot = project(lx, ly, 2.0);
+        const top = project(lx, ly, 36.0);
+        if (!bot || !top) return;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = clamp(top.scale * 1.4, 3, 7);
+        ctx.beginPath(); ctx.moveTo(bot.x, bot.y); ctx.lineTo(top.x, top.y); ctx.stroke();
+        const r = clamp(top.scale * 14, 28, 68);
+        const glow = ctx.createRadialGradient(top.x, top.y, 3, top.x, top.y, r);
+        glow.addColorStop(0, 'rgba(255,255,235,0.94)');
+        glow.addColorStop(0.35, 'rgba(255,245,190,0.34)');
+        glow.addColorStop(1, 'rgba(255,245,190,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(top.x, top.y, r, 0, Math.PI * 2); ctx.fill();
+      });
+
+      // 2) 기본 잔디 지평선 바닥 (파울 지역 빈 공간 방지)
+      const turfBg = ctx.createLinearGradient(0, horizonY, 0, viewH);
+      turfBg.addColorStop(0, '#134e2a');
+      turfBg.addColorStop(0.45, '#175a31');
+      turfBg.addColorStop(1, '#103c22');
+      ctx.fillStyle = turfBg;
+      ctx.fillRect(0, horizonY, viewW, viewH - horizonY);
+
+      // 3) 외야 관중석 (파울 지역까지 부드럽게 감싸는 원근 호)
+      const arcSteps = 32;
+      const maxArc = 1.06; // 약 ±61°
+      const wallBotPts = [];
+      const wallTopPts = [];
+      const standTopPts = [];
+      for (let i = 0; i <= arcSteps; i++) {
+        const ang = -maxArc + (i / arcSteps) * maxArc * 2;
+        const fd = fenceDist(ang);
+        const s = Math.sin(ang);
+        const c = Math.cos(ang);
+        wallBotPts.push([s * fd, c * fd, 0]);
+        wallTopPts.push([s * fd, c * fd, WALL_HEIGHT]);
+        standTopPts.push([s * (fd + 16), c * (fd + 16), 19.5]);
+      }
+
+      if (tracePoly([...wallTopPts, ...standTopPts.slice().reverse()])) {
+        ctx.closePath();
+        const stGrad = ctx.createLinearGradient(0, horizonY - 40, 0, horizonY + 35);
+        stGrad.addColorStop(0, '#0f1e38');
+        stGrad.addColorStop(1, '#193256');
+        ctx.fillStyle = stGrad;
+        ctx.fill();
+      }
+
+      // 관중석 고정 분포 점 패턴 (깜빡임 방지)
+      const homeCol = getPitTeam() ? state.home.color : '#38bdf8';
+      const awayCol = getBatTeam() ? state.away.color : '#f87171';
+      for (let i = 0; i < 120; i++) {
+        const ang = -0.96 + ((i * 0.6180339) % 1) * 1.92;
+        const tier = ((i * 37) % 100) / 100;
+        const r = fenceDist(ang) + 2 + tier * 12;
+        const z = WALL_HEIGHT + 1.2 + tier * 13.5;
+        const cp = project(Math.sin(ang) * r, Math.cos(ang) * r, z);
+        if (!cp) continue;
+        ctx.fillStyle = i % 6 === 0 ? homeCol : i % 6 === 1 ? awayCol : 'rgba(226,232,240,0.36)';
+        const sz = clamp(cp.scale * 0.9, 2, 4.5);
+        ctx.fillRect(cp.x - sz / 2, cp.y - sz / 2, sz, sz);
+      }
+
+      // 중앙 전광판 (CF 펜스 뒤)
+      const sbPts = [[-13, 126, 6.2], [13, 126, 6.2], [13, 126, 15.8], [-13, 126, 15.8]];
+      if (tracePoly(sbPts)) {
+        ctx.closePath();
+        ctx.fillStyle = '#091326';
+        ctx.fill();
+        ctx.strokeStyle = hb && hb.isHR ? '#fde047' : 'rgba(56,189,248,0.65)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        const sc = project(0, 126, 11.0);
+        if (sc) {
+          ctx.fillStyle = hb && hb.isHR ? '#fde047' : '#bae6fd';
+          ctx.font = `900 ${clamp(sc.scale * 2.5, 8, 13)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText(hb && hb.isHR ? 'HOME RUN!' : `${state.away.short} ${state.awayStats.r} : ${state.homeStats.r} ${state.home.short}`, sc.x, sc.y + 3);
+        }
+      }
+
+      // 4) 페어 지역 외야 잔디 팬 + 원근 잔디 줄무늬
+      const fairPts = [[0, 0, 0]];
+      for (let i = 0; i <= 28; i++) {
+        const ang = -Math.PI / 4 + (i / 28) * (Math.PI / 2);
+        const fd = fenceDist(ang);
+        fairPts.push([Math.sin(ang) * fd, Math.cos(ang) * fd, 0]);
+      }
+      ctx.save();
+      if (tracePoly(fairPts)) {
+        ctx.closePath();
+        const fg = ctx.createLinearGradient(0, horizonY + 15, 0, viewH);
+        fg.addColorStop(0, '#1c6d39');
+        fg.addColorStop(1, '#217b40');
+        ctx.fillStyle = fg;
+        ctx.fill();
+        ctx.clip();
+
+        // 가로 방향 잔디 깎기 줄무늬 (3D 원근)
+        ctx.fillStyle = 'rgba(255,255,255,0.048)';
+        for (let y = 14; y < 124; y += 20) {
+          if (tracePoly([[-90, y, 0], [90, y, 0], [90, y + 10, 0], [-90, y + 10, 0]])) {
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+
+      // 5) 워닝트랙 흙 띠 (담장 앞 4.8m)
+      const wtOuter = [];
+      const wtInner = [];
+      for (let i = 0; i <= 28; i++) {
+        const ang = -Math.PI / 4 + (i / 28) * (Math.PI / 2);
+        const fd = fenceDist(ang);
+        wtOuter.push([Math.sin(ang) * fd, Math.cos(ang) * fd, 0]);
+        wtInner.push([Math.sin(ang) * (fd - 4.8), Math.cos(ang) * (fd - 4.8), 0]);
+      }
+      if (tracePoly([...wtOuter, ...wtInner.reverse()])) {
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(150, 99, 57, 0.84)';
+        ctx.fill();
+      }
+
+      // 6) 외야 담장(펜스) + 노란 상단선 + 거리 표기 + 좌우 파울폴
+      if (tracePoly([...wallBotPts, ...wallTopPts.slice().reverse()])) {
+        ctx.closePath();
+        ctx.fillStyle = '#0d3b2e';
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      if (tracePoly(wallTopPts)) ctx.stroke();
+
+      // 거리 표기
+      [
+        { ang: -Math.PI / 4, txt: '95M' },
+        { ang: -Math.PI / 8, txt: '108M' },
+        { ang: 0, txt: '120M' },
+        { ang: Math.PI / 8, txt: '108M' },
+        { ang: Math.PI / 4, txt: '95M' },
+      ].forEach((m) => {
+        const fd = fenceDist(m.ang);
+        const pt = project(Math.sin(m.ang) * fd, Math.cos(m.ang) * fd, WALL_HEIGHT * 0.48);
+        if (!pt) return;
+        ctx.fillStyle = 'rgba(255,255,255,0.82)';
+        ctx.font = `800 ${clamp(pt.scale * 2.1, 8, 12)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(m.txt, pt.x, pt.y + 3);
+      });
+
+      // 좌·우 파울폴
+      [-Math.PI / 4, Math.PI / 4].forEach((ang) => {
+        const fd = fenceDist(ang);
+        const px = Math.sin(ang) * fd;
+        const py = Math.cos(ang) * fd;
+        const b = project(px, py, 0);
+        const t = project(px, py, 16);
+        if (!b || !t) return;
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+      });
+
+      // 7) 내야 흙 다이아몬드 & 내야 잔디 & 마운드
+      const dirtPts = [];
+      for (let i = 0; i <= 24; i++) {
+        const ang = -Math.PI / 4 + (i / 24) * (Math.PI / 2);
+        dirtPts.push([Math.sin(ang) * 32.0, Math.cos(ang) * 32.0, 0]);
+      }
+      dirtPts.push([6.2, -1.6, 0], [0, -5.2, 0], [-6.2, -1.6, 0]);
+      if (tracePoly(dirtPts)) {
+        ctx.closePath();
+        ctx.fillStyle = '#a46e42';
+        ctx.fill();
+      }
+
+      // 내야 안쪽 잔디
+      const innerGrass = [
+        [0, 4.4, 0],
+        [B_DIAG - 3.6, B_DIAG, 0],
+        [0, B_DIAG * 2 - 3.6, 0],
+        [-B_DIAG + 3.6, B_DIAG, 0],
+      ];
+      if (tracePoly(innerGrass)) {
+        ctx.closePath();
+        ctx.fillStyle = '#227c42';
+        ctx.fill();
+      }
+
+      // 투수 마운드 & 투수판
+      const moundPts = [];
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
+        moundPts.push([Math.cos(a) * 3.1, MOUND_DIST + Math.sin(a) * 3.1, 0]);
+      }
+      if (tracePoly(moundPts)) {
+        ctx.closePath();
+        ctx.fillStyle = '#b47b4a';
+        ctx.fill();
+      }
+      const mpRubberL = project(-0.45, MOUND_DIST, 0.04);
+      const mpRubberR = project(0.45, MOUND_DIST, 0.04);
+      if (mpRubberL && mpRubberR) {
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(mpRubberL.x, mpRubberL.y); ctx.lineTo(mpRubberR.x, mpRubberR.y); ctx.stroke();
+      }
+
+      // 파울 라인 (좌/우 95m)
+      const hp0 = project(0, 0, 0.02);
+      const lf0 = project(-95 * Math.SQRT1_2, 95 * Math.SQRT1_2, 0.02);
+      const rf0 = project(95 * Math.SQRT1_2, 95 * Math.SQRT1_2, 0.02);
+      if (hp0 && lf0 && rf0) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(hp0.x, hp0.y); ctx.lineTo(lf0.x, lf0.y);
+        ctx.moveTo(hp0.x, hp0.y); ctx.lineTo(rf0.x, rf0.y);
+        ctx.stroke();
+      }
+
+      // 8) 런다운 협살 점멸 레인 하이라이트 (바닥 원근 띠)
+      if (state.rundown) {
+        const rd = state.rundown;
+        const pLo3 = BASE_POS[basePosIdx(rd.lo)];
+        const pHi3 = BASE_POS[basePosIdx(rd.hi)];
+        const pLo = project(pLo3.x, pLo3.y, 0.05);
+        const pHi = project(pHi3.x, pHi3.y, 0.05);
+        if (pLo && pHi) {
+          const pulse = 0.48 + 0.35 * Math.sin(state.simTime * 14);
+          ctx.save();
+          ctx.strokeStyle = `rgba(251, 146, 60, ${pulse})`;
+          ctx.lineWidth = clamp(((pLo.scale + pHi.scale) * 0.5) * 1.45, 7, 22);
+          ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(pLo.x, pLo.y); ctx.lineTo(pHi.x, pHi.y); ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 9) 베이스 3개 & 홈플레이트
+      [1, 2, 3].forEach((i) => {
+        const bp = BASE_POS[i];
+        const bPts = [
+          [bp.x, bp.y + 0.8, 0.05],
+          [bp.x + 0.8, bp.y, 0.05],
+          [bp.x, bp.y - 0.8, 0.05],
+          [bp.x - 0.8, bp.y, 0.05],
+        ];
+        if (tracePoly(bPts)) {
+          ctx.closePath();
+          ctx.fillStyle = '#f8fafc';
+          ctx.strokeStyle = '#64748b';
+          ctx.lineWidth = 1.2;
+          ctx.fill();
+          ctx.stroke();
+        }
+      });
+      if (tracePoly([[-0.4, 0.3, 0.05], [0.4, 0.3, 0.05], [0.4, -0.1, 0.05], [0, -0.45, 0.05], [-0.4, -0.1, 0.05]])) {
+        ctx.closePath();
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.2;
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 10) 노란색 낙하 예상 원 (실제 포구 반경 CATCH_ZONE_RADIUS = 2.6m, 바닥 원근 1:1!)
+      if (hb && !hb.bounced && !hb.wallHit && !hb.isHR && !hb.heldBy && hb.pred && !hb.pred.isHR && !hb.isStealPlay && !hb.isPickoff) {
+        const inZone = state.fielders.some((f) => Math.hypot(f.x - hb.pred.x, f.y - hb.pred.y) <= CATCH_ZONE_RADIUS);
+        const zRing = [];
+        for (let i = 0; i < 28; i++) {
+          const a = (i / 28) * Math.PI * 2;
+          zRing.push([hb.pred.x + Math.cos(a) * CATCH_ZONE_RADIUS, hb.pred.y + Math.sin(a) * CATCH_ZONE_RADIUS, 0.06]);
+        }
+        if (tracePoly(zRing)) {
+          ctx.closePath();
+          ctx.fillStyle = inZone ? 'rgba(250, 204, 21, 0.36)' : 'rgba(250, 204, 21, 0.18)';
+          ctx.strokeStyle = inZone ? '#fef08a' : '#facc15';
+          ctx.lineWidth = inZone ? 3.2 : 2.1;
+          ctx.fill();
+          ctx.stroke();
+        }
+        // 체공 높이에 맞춰 수축하는 내부 낙하 타이밍 링
+        const tRatio = clamp(hb.z / Math.max(4, hb.pred.peakZ || 10), 0.12, 1);
+        const innerR = CATCH_ZONE_RADIUS * (0.18 + 0.82 * (1 - tRatio));
+        const iRing = [];
+        for (let i = 0; i < 20; i++) {
+          const a = (i / 20) * Math.PI * 2;
+          iRing.push([hb.pred.x + Math.cos(a) * innerR, hb.pred.y + Math.sin(a) * innerR, 0.07]);
+        }
+        if (tracePoly(iRing)) {
+          ctx.closePath();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+      }
+
+      // 11) 런다운 추격 수비수 태그 위험 반경 2.55m 바닥 원근 점선 링
+      if (state.rundown && state.rundown.chaser) {
+        const ch = state.rundown.chaser;
+        const tRing = [];
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          tRing.push([ch.x + Math.cos(a) * RUNDOWN_TAG_RADIUS, ch.y + Math.sin(a) * RUNDOWN_TAG_RADIUS, 0.06]);
+        }
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        if (tracePoly(tRing)) {
+          ctx.closePath();
+          ctx.strokeStyle = 'rgba(239, 68, 68, 0.92)';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 12) 야수 & 주자 깊이 정렬(원근 뒤 → 앞 순서) 렌더링
+      const actors = [];
+      state.fielders.forEach((f) => {
+        const p = project(f.x, f.y, 0);
+        if (p) actors.push({ kind: 'fielder', obj: f, p });
+      });
+      state.playRunners.forEach((r) => {
+        if (r.out || r.scored) return;
+        const rp = runnerWorldPos(r.cur);
+        const p = project(rp.x, rp.y, 0);
+        if (p) actors.push({ kind: 'runner', obj: r, p });
+      });
+      actors.sort((a, b) => b.p.cz - a.p.cz);
+
+      actors.forEach((act) => {
+        const { x, y, scale } = act.p;
+        const sc = clamp(scale / 10.5, 0.54, 1.28);
+
+        if (act.kind === 'fielder') {
+          const f = act.obj;
+          const isChaser = state.rundown && f === state.rundown.chaser;
+          const isCover = state.rundown && f === state.rundown.cover;
+          const moving = !hb || (!hb.heldBy && !hb.isHR) || isChaser || isCover;
+          const bob = moving ? Math.abs(Math.sin(state.simTime * 12 + x * 0.1)) * 2.5 * sc : 0;
+
+          if (isChaser && state.rundown.fakeFlash > 0) {
+            ctx.strokeStyle = `rgba(253, 224, 71, ${state.rundown.fakeFlash * 2.5})`;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(x, y - 16 * sc, 16 * sc + (0.35 - state.rundown.fakeFlash) * 42, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // 그림자
+          ctx.fillStyle = 'rgba(0,0,0,0.32)';
+          ctx.beginPath(); ctx.ellipse(x, y, 8 * sc, 3.2 * sc, 0, 0, Math.PI * 2); ctx.fill();
+          // 다리
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(x - 4.2 * sc, y - 13 * sc - bob, 3.2 * sc, 13 * sc);
+          ctx.fillRect(x + 1.0 * sc, y - 13 * sc - bob, 3.2 * sc, 13 * sc);
+          // 유니폼 상의
+          ctx.fillStyle = getPitTeam().color;
+          ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.roundRect(x - 6.5 * sc, y - 26 * sc - bob, 13 * sc, 14 * sc, 3.5 * sc); ctx.fill(); ctx.stroke();
+          // 머리 & 모자
+          ctx.fillStyle = '#f1c27d';
+          ctx.beginPath(); ctx.arc(x, y - 30.5 * sc - bob, 4.4 * sc, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = getPitTeam().color;
+          ctx.beginPath(); ctx.arc(x, y - 31.8 * sc - bob, 4.8 * sc, Math.PI, 0); ctx.fill();
+
+          // 포지션 라벨 & 런다운 역할
+          ctx.font = '800 9px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(0,0,0,0.58)';
+          ctx.beginPath(); ctx.roundRect(x - 10, y + 3, 20, 12, 4); ctx.fill();
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillText(f.pos, x, y + 12);
+
+          if (isChaser || isCover) {
+            const role = isChaser ? '추격' : '커버';
+            ctx.fillStyle = isChaser ? '#ef4444' : '#38bdf8';
+            ctx.font = '900 10px sans-serif';
+            ctx.fillText(role, x, y - 38 * sc - bob);
+          }
+        } else {
+          const r = act.obj;
+          const moving = !r.holding && Math.abs(r.target - r.cur) > 0.015;
+          const bob = moving ? Math.abs(Math.sin(state.simTime * 15 + r.origin)) * 3.0 * sc : 0;
+
+          // 그림자
+          ctx.fillStyle = 'rgba(0,0,0,0.34)';
+          ctx.beginPath(); ctx.ellipse(x, y, 8.5 * sc, 3.4 * sc, 0, 0, Math.PI * 2); ctx.fill();
+          // 다리
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(x - 4.2 * sc, y - 13.5 * sc - bob, 3.2 * sc, 13.5 * sc);
+          ctx.fillRect(x + 1.0 * sc, y - 13.5 * sc - bob, 3.2 * sc, 13.5 * sc);
+          // 주자 상의 (팀 컬러 + 황금 테두리 포인트로 야수와 즉시 구분)
+          ctx.fillStyle = getBatTeam().color;
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.roundRect(x - 6.8 * sc, y - 27 * sc - bob, 13.6 * sc, 14.5 * sc, 3.5 * sc); ctx.fill(); ctx.stroke();
+          // 헬멧
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath(); ctx.arc(x, y - 31.5 * sc - bob, 4.8 * sc, 0, Math.PI * 2); ctx.fill();
+
+          // 주자 이름 첫 글자/뱃지
+          ctx.fillStyle = 'rgba(253,224,71,0.92)';
+          ctx.beginPath(); ctx.roundRect(x - 16, y + 3, 32, 13, 4); ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '900 9px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(r.name.slice(0, 3), x, y + 12.5);
+        }
+      });
+
+      // 13) 타구 궤적 리본, 송구 리본, 그림자, 야구공 (3D 원근)
+      if (hb && !hb.isHR) {
+        if (hb.trail && hb.trail.length > 1) {
+          ctx.beginPath();
+          let started = false;
+          hb.trail.forEach((pt) => {
+            const sp = project(pt.x, pt.y, pt.z);
+            if (!sp) return;
+            if (!started) { ctx.moveTo(sp.x, sp.y); started = true; }
+            else ctx.lineTo(sp.x, sp.y);
+          });
+          if (started) {
+            ctx.strokeStyle = 'rgba(255,255,255,0.62)';
+            ctx.lineWidth = 2.6;
+            ctx.stroke();
+          }
+        }
+        if (state.activeThrow && state.activeThrow.trail.length > 1) {
+          ctx.beginPath();
+          let started = false;
+          state.activeThrow.trail.forEach((pt) => {
+            const sp = project(pt.x, pt.y, pt.z);
+            if (!sp) return;
+            if (!started) { ctx.moveTo(sp.x, sp.y); started = true; }
+            else ctx.lineTo(sp.x, sp.y);
+          });
+          if (started) {
+            ctx.strokeStyle = state.activeThrow.isRundown ? 'rgba(251, 146, 60, 0.94)' : 'rgba(125, 211, 252, 0.88)';
+            ctx.lineWidth = state.activeThrow.isRundown ? 3.4 : 2.5;
+            ctx.stroke();
+          }
+        }
+
+        // 그림자
+        const gs = project(hb.x, hb.y, 0.04);
+        if (gs) {
+          const shR = clamp(gs.scale * 0.42, 3.2, 8.0) * clamp(1 - hb.z * 0.02, 0.55, 1.0);
+          ctx.fillStyle = `rgba(0,0,0,${clamp(0.38 - hb.z * 0.008, 0.14, 0.38)})`;
+          ctx.beginPath(); ctx.ellipse(gs.x, gs.y, shR * 1.25, shR * 0.65, 0, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // 실제 공 위치
+        const bs = project(hb.x, hb.y, hb.z);
+        if (bs) {
+          if (bs.y < 14) {
+            // 매우 높게 뜬 팝플라이 화면 상단 표시기
+            const ix = clamp(bs.x, 24, viewW - 24);
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath(); ctx.moveTo(ix, 12); ctx.lineTo(ix - 7, 24); ctx.lineTo(ix + 7, 24); ctx.closePath(); ctx.fill();
+            ctx.font = '900 10px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${Math.round(hb.z)}m`, ix, 35);
+          } else {
+            const br = hb.heldBy ? clamp(bs.scale * 0.25, 3.2, 4.8) : clamp(bs.scale * 0.28 + 2.8, 4.2, 9.2);
+            const glow = ctx.createRadialGradient(bs.x, bs.y, br * 0.2, bs.x, bs.y, br * 1.65);
+            glow.addColorStop(0, 'rgba(255,255,255,0.72)');
+            glow.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath(); ctx.arc(bs.x, bs.y, br * 1.65, 0, Math.PI * 2); ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 0.9;
+            ctx.beginPath(); ctx.arc(bs.x, bs.y, br, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          }
+        }
+      }
+    }
+
+    function render() {
+      if (!state.away || !state.home) {
+        ctx.clearRect(0, 0, viewW, viewH);
+        return;
+      }
+      ctx.save();
+      if (state.shake > 0.2) {
+        ctx.translate(rand(-state.shake, state.shake), rand(-state.shake, state.shake));
+      }
+      if (state.phase === 'field') renderFieldView();
+      else renderPitchView();
+      ctx.restore();
+    }
+
+    // ===== 18. 게임 틱 업데이트 루프 =====
+    function update(dt) {
+      state.simTime += dt;
+      if (state.popupTimer > 0) {
+        state.popupTimer -= dt;
+        if (state.popupTimer <= 0) $('popup-banner').classList.remove('show');
+      }
+      if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 22);
+      if (state.swingTimer > 0) state.swingTimer = Math.max(0, state.swingTimer - dt);
+
+      if (state.mode !== 'playing') return;
+
+      // 타격 커서/투구 조준 키보드 부드러운 이동
+      const moveSpd = 0.85 * dt;
+      if (state.phase === 'ready' || state.phase === 'gauge' || state.phase === 'pitch') {
+        if (state.keys['ArrowLeft'] || state.keys['KeyA']) state.aimX = clamp(state.aimX - moveSpd, -0.36, 0.36);
+        if (state.keys['ArrowRight'] || state.keys['KeyD']) state.aimX = clamp(state.aimX + moveSpd, -0.36, 0.36);
+        if (state.keys['ArrowUp'] || state.keys['KeyW']) state.aimY = clamp(state.aimY + moveSpd, -0.40, 0.40);
+        if (state.keys['ArrowDown'] || state.keys['KeyS']) state.aimY = clamp(state.aimY - moveSpd, -0.40, 0.40);
+      }
+
+      // 1) 준비 단계 → AI 투구 자동 시작
+      if (state.phase === 'ready' && isUserBatting() && !state.pvp) {
+        state.windupTimer -= dt;
+        if (state.windupTimer <= 0) {
+          aiChooseAndLaunchPitch();
+        }
+      }
+
+      // 2) 유저 투구 제구 게이지 바 왕복
+      if (state.phase === 'gauge' && !isUserBatting()) {
+        state.gaugePos += state.gaugeDir * dt * 1.45;
+        if (state.gaugePos >= 1) { state.gaugePos = 1; state.gaugeDir = -1; }
+        if (state.gaugePos <= 0) { state.gaugePos = 0; state.gaugeDir = 1; }
+        $('gauge-marker').style.left = `${state.gaugePos * 100}%`;
+        const pit = getCurrentPitcher();
+        const sp = PITCH_SPECS[state.selectedPitch];
+        if (pit && sp) $('gauge-spd').textContent = `${Math.round(pit.baseVel + sp.spdMod)}km`;
+      }
+
+      // 3) 투구 비행 중
+      if (state.phase === 'pitch' && state.pitch) {
+        const p = state.pitch;
+        p.t += dt;
+
+        // AI 타자 스윙 판단 (유저 수비 시)
+        if (!state.pvp && !isUserBatting() && !state.swingTriggered && p.t >= p.dur * 0.86) {
+          const zm = getBatterZoneMeters(getCurrentBatter());
+          const inZ = isPitchInAbs(p.finalX, p.finalY, zm);
+          const chaseProb = state.diff === 'easy' ? 0.24 : state.diff === 'hard' ? 0.14 : 0.20;
+          const swingProb = inZ ? (state.strikes >= 2 ? 0.88 : 0.68) : chaseProb;
+          if (Math.random() < swingProb) {
+            state.aimX = p.finalX + rand(-0.12, 0.12);
+            state.aimY = (p.finalY - zm.midY) + rand(-0.12, 0.12);
+            triggerSwing(false);
+          } else {
+            state.swingTriggered = true; // 지켜보기
+          }
+        }
+
+        // 홈플레이트 통과 시 자동 ABS 판정
+        if (p.t >= p.dur + (state.pvp && !isUserBatting() ? 0.3 : 0) && !p.resolved) {
+          p.resolved = true;
+          const zm = getBatterZoneMeters(getCurrentBatter());
+          const inZone = isPitchInAbs(p.finalX, p.finalY, zm);
+          if (inZone) {
+            recordAbs(p, true, '스트라이크!');
+            registerStrike('스트라이크!');
+          } else {
+            recordAbs(p, false, '볼!');
+            registerBall();
+          }
+        }
+      }
+
+      // 4) 필드 인플레이
+      if (state.phase === 'field') {
+        updateFieldPlay(dt);
+        if (state.rundown) syncHud();
+      }
+
+      // 5) 결과 대기 → 타석 종료 여부에 따라 다음 타자 또는 같은 타석 계속!
+      if (state.phase === 'resolve') {
+        state.resolveTimer -= dt;
+        if (state.resolveTimer <= 0) {
+          if (state.resolveEndAtBat || state.outs >= 3 || state.pendingGameEnd || state.pendingHalfEnd) {
+            state.resolveEndAtBat = false;
+            advanceBatterAndCountCheck();
+          } else {
+            prepareAtBat(false);
+          }
+        }
+      }
+    }
+
+    let lastTs = 0;
+    function gameLoop(ts) {
+      try {
+        const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+        lastTs = ts;
+        if (fx.stop > 0) fx.stop -= dt; // 히트스톱
+        else if (net.role === 'guest') guestTick(dt); else update(dt);
+        fxTick(dt);
+        watchResult();
+        render();
+        netSend(dt);
+      } catch (err) {
+        console.error('Game loop error:', err);
+      }
+      requestAnimationFrame(gameLoop);
+    }
+
+    // ===== 19. 입력 이벤트 & 버튼 바인딩 =====
+    function handleAction(act, el) {
+      audio.unlock();
+      if (state.mode !== 'playing') return;
+      if (net.role === 'guest' && act !== 'toggle-bunt' && act !== 'pick-pitch') {
+        sendInput({ a: act, base: el && el.dataset.base });
+        return;
+      }
+
+      if (act === 'swing') { triggerSwing(true); return; }
+      if (act === 'toggle-bunt') {
+        state.buntMode = !state.buntMode;
+        syncDockButtons();
+        return;
+      }
+      if (act === 'steal-lead' && isUserBatting() && canStealLead()) {
+        state.stealOrder = state.stealOrder === 'lead' ? null : 'lead';
+        if (!state.pvp) setComm(state.stealOrder ? '도루 예약 완료!' : '도루 취소', '투구가 오면 즉시 출발!');
+        syncDockButtons();
+        return;
+      }
+      if (act === 'steal-dbl' && isUserBatting() && canStealDouble()) {
+        state.stealOrder = state.stealOrder === 'double' ? null : 'double';
+        if (!state.pvp) setComm(state.stealOrder ? '더블스틸 예약!' : '도루 취소', '투구와 동시에 2·3루 동시 질주!');
+        syncDockButtons();
+        return;
+      }
+      if (act === 'steal-cancel') {
+        state.stealOrder = null;
+        setComm('도루 취소', '');
+        syncDockButtons();
+        return;
+      }
+      if (act === 'pick-pitch' && el) {
+        state.selectedPitch = el.dataset.pitch;
+        syncDockButtons();
+        return;
+      }
+      if (act === 'start-gauge' && !isUserBatting() && state.phase === 'ready') {
+        state.phase = 'gauge';
+        state.gaugePos = 0.08;
+        state.gaugeDir = 1;
+        syncHud();
+        return;
+      }
+      if (act === 'release-pitch' && !isUserBatting() && state.phase === 'gauge') {
+        const acc = 1 - Math.abs(state.gaugePos - 0.5) * 2;
+        const zm = getBatterZoneMeters(getCurrentBatter());
+        launchPitch(state.selectedPitch, state.aimX, zm.midY + state.aimY, acc);
+        return;
+      }
+      if (act === 'pickoff' && el) {
+        startPickoff(parseInt(el.dataset.base, 10));
+        return;
+      }
+      if (act.startsWith('rd-')) { rundownAction(act); return; }
+      if (act === 'br-adv') { issueBaseOrder('adv'); return; }
+      if (act === 'br-ret') { issueBaseOrder('ret'); return; }
+      if (act === 'br-hold') { issueBaseOrder('hold'); return; }
+      if (act === 'br-all') { issueBaseOrder('all'); return; }
+      if (act === 'df-smart') { tryActiveDefense(); return; }
+      if (act === 'df-throw' && el && state.hitBall && state.hitBall.heldBy && !state.activeThrow) {
+        const bNum = parseInt(el.dataset.base, 10);
+        const cov = pickCoverFielderForBase(bNum, state.hitBall.heldBy);
+        throwBallTo(state.hitBall.heldBy, cov, bNum, state.hitBall.heldBy.arm, false, {});
+        return;
+      }
+    }
+
+    function changePitcher(idx) {
+      const top = state.half === 'top';
+      const used = top ? state.homeUsedPit : state.awayUsedPit;
+      const pit = getPitTeam().pitchers[idx];
+      if (!pit || used.includes(idx)) return;
+      used.push(idx);
+      if (top) { state.homePitIdx = idx; state.homeStam = 100; }
+      else { state.awayPitIdx = idx; state.awayStam = 100; }
+      state.selectedPitch = pit.pitches[0];
+      $('bullpen-overlay').classList.add('hidden');
+      showPopup('투수 교체!', pit.name, '#38bdf8', 1.1);
+      syncHud();
+    }
+
+    function openBullpenModal() {
+      const pitTeam = getPitTeam();
+      const used = state.half === 'top' ? state.homeUsedPit : state.awayUsedPit;
+      const list = $('bullpen-list');
+      list.innerHTML = pitTeam.pitchers.map((p, i) => {
+        const isUsed = used.includes(i);
+        return `<div class="bp-item${isUsed ? ' used' : ''}" data-pidx="${i}">
+          <div>
+            <div style="font-weight:900;font-size:14px;">${p.name} <span style="font-size:11px;color:#93c5fd;">(${p.role} · ${p.hand})</span></div>
+            <div style="font-size:11px;color:#cbd5e1;">최고 ${p.baseVel}km/h · 제구 ${p.ctrl} · ${p.pitches.join('/')}</div>
+          </div>
+          <span style="font-size:12px;font-weight:800;color:${isUsed ? '#94a3b8' : '#38bdf8'};">${isUsed ? '등판 완료' : '교체'}</span>
+        </div>`;
+      }).join('');
+      list.querySelectorAll('.bp-item:not(.used)').forEach((item) => {
+        item.addEventListener('click', () => {
+          const idx = parseInt(item.dataset.pidx, 10);
+          if (net.role === 'guest') {
+            net.conn.send(JSON.stringify({ bp: idx }));
+            state.selectedPitch = pitTeam.pitchers[idx].pitches[0];
+            $('bullpen-overlay').classList.add('hidden');
+          } else changePitcher(idx);
+
+        });
+      });
+      $('bullpen-overlay').classList.remove('hidden');
+    }
+
+    function bindEvents() {
+      // 팀 드롭다운 초기화
+      const opts = KBO_TEAMS.map((t) => `<option value="${t.id}">${t.name}</option>`).join('');
+      $('sel-my-team').innerHTML = opts;
+      $('sel-opp-team').innerHTML = opts;
+      $('sel-my-team').value = 'LG';
+      $('sel-opp-team').value = 'SS';
+
+      $('btn-start').addEventListener('click', startMatch);
+      $('btn-rematch').addEventListener('click', startMatch);
+      $('btn-to-title').addEventListener('click', exitToTitle);
+      $('btn-menu').addEventListener('click', exitToTitle);
+      $('btn-mute').addEventListener('click', () => {
+        audio.muted = !audio.muted;
+        $('btn-mute').textContent = audio.muted ? '🔇 음소거' : '🔊 음향';
+      });
+      $('btn-bullpen').addEventListener('click', openBullpenModal);
+      $('btn-bp-close').addEventListener('click', () => $('bullpen-overlay').classList.add('hidden'));
+
+      // 도크 버튼 위임 클릭
+      $('bottom-dock').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-act]');
+        if (btn) handleAction(btn.dataset.act, btn);
+      });
+
+      // 캔버스 포인터(마우스/터치)로 ABS 존 직접 조준
+      const aimFromPointer = (clientX, clientY) => {
+        if (state.mode !== 'playing' || state.phase === 'field') return;
+        const rect = canvas.getBoundingClientRect();
+        const sx = clientX - rect.left;
+        const sy = clientY - rect.top;
+        const L = getPitchSceneLayout(getCurrentBatter());
+        state.aimX = clamp((sx - L.zoneCenterX) / L.pxPerMeterX, -0.36, 0.36);
+        state.aimY = clamp(((L.zoneY + L.zoneH - sy) / L.pxPerMeterY) + L.zm.bottom - L.zm.midY, -0.40, 0.40);
+      };
+      let dragging = false;
+      canvas.addEventListener('pointerdown', (e) => {
+        audio.unlock();
+        dragging = true;
+        aimFromPointer(e.clientX, e.clientY);
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (dragging) aimFromPointer(e.clientX, e.clientY);
+      });
+      window.addEventListener('pointerup', () => { dragging = false; });
+
+      // 키보드 이벤트 (타이틀 드롭다운 조작은 절대 차단하지 않음!)
+      const onKey = (e) => {
+        const code = e.code;
+        state.keys[code] = true;
+        if (state.mode !== 'playing') return;
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+          e.preventDefault();
+        }
+        if (e.repeat) return;
+        if (net.role === 'guest') {
+          if (code === 'KeyB') handleAction('toggle-bunt');
+          else sendInput({ k: code });
+          return;
+        }
+
+        if (code === 'Space') {
+          if (state.rundown) rundownAction(isUserBatting() ? 'rd-adv' : 'rd-toss');
+          else if (state.phase === 'field' && !isUserBatting()) handleAction('df-smart');
+          else if (isUserBatting() && state.phase === 'pitch') triggerSwing(true);
+          else if (!isUserBatting() && state.phase === 'ready') handleAction('start-gauge');
+          else if (!isUserBatting() && state.phase === 'gauge') handleAction('release-pitch');
+        } else if (code === 'KeyB' && isUserBatting()) {
+          handleAction('toggle-bunt');
+        } else if (code === 'KeyE' && isUserBatting() && state.phase !== 'field') {
+          handleAction('steal-lead');
+        } else if (code === 'KeyR' && isUserBatting() && state.phase !== 'field') {
+          handleAction('steal-dbl');
+        } else if (code === 'KeyQ' && isUserBatting()) {
+          handleAction('steal-cancel');
+        } else if (code === 'KeyP' && !isUserBatting() && state.phase === 'ready') {
+          const b = state.bases[2] ? 2 : state.bases[1] ? 1 : state.bases[3] ? 3 : 0;
+          if (b) startPickoff(b);
+        } else if (state.phase === 'field') {
+          if (state.rundown) {
+            if (isUserBatting()) {
+              if (code === 'ArrowUp') rundownAction('rd-adv');
+              else if (code === 'ArrowDown') rundownAction('rd-ret');
+              else if (code === 'ArrowLeft') rundownAction('rd-feint');
+            } else {
+              if (code === 'ArrowUp') rundownAction('rd-toss');
+              else if (code === 'ArrowLeft') rundownAction('rd-fake');
+              else if (code === 'ArrowDown') rundownAction('rd-rush');
+            }
+          } else if (isUserBatting()) {
+            if (code === 'ArrowUp') issueBaseOrder('adv');
+            else if (code === 'ArrowDown') issueBaseOrder('ret');
+            else if (code === 'ArrowLeft') issueBaseOrder('hold');
+            else if (code === 'ArrowRight') issueBaseOrder('all');
+          } else {
+            const map = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, ArrowRight: 1, ArrowUp: 2, ArrowLeft: 3, ArrowDown: 4 };
+            if (map[code] && state.hitBall && state.hitBall.heldBy && !state.activeThrow) {
+              const bNum = map[code];
+              const cov = pickCoverFielderForBase(bNum, state.hitBall.heldBy);
+              throwBallTo(state.hitBall.heldBy, cov, bNum, state.hitBall.heldBy.arm, false, {});
+            }
+          }
+        }
+      };
+      net.onKey = onKey;
+      window.addEventListener('keydown', onKey);
+      window.addEventListener('keyup', (e) => { state.keys[e.code] = false; });
+    }
+
+    // ===== 온라인 1v1 (PeerJS P2P, 방장이 경기 계산) =====
+    const net = { role: null, peer: null, conn: null, acc: 0, sfx: [], onKey: null };
+    const PRIVATE = ['aimX', 'aimY', 'selectedPitch', 'buntMode'];
+    const SKIP = ['keys', 'lastDockedKey', 'userSide'];
+    const MIRROR = ['popup-banner', 'comm-line', 'matchup-line', 'batted-info', 'box-table', 'go-sub'];
+    const pick = (o) => Object.fromEntries(PRIVATE.map((k) => [k, o[k]]));
+    const other = (side) => (side === 'home' ? 'away' : 'home');
+    const status = (t) => { $('net-status').textContent = t; };
+
+    // 객체끼리 서로 참조하므로 참조 번호를 붙여 전송
+    const STATIC = KBO_TEAMS.flatMap((t) => [t, ...t.batters, ...t.pitchers]);
+    function encode(v, seen) {
+      if (typeof v === 'number' && !Number.isFinite(v)) return { $n: String(v) };
+      if (!v || typeof v !== 'object') return v;
+      const s = STATIC.indexOf(v);
+      if (s >= 0) return { $s: s };
+      if (seen.has(v)) return { $r: seen.get(v) };
+      seen.set(v, seen.size);
+      if (Array.isArray(v)) return v.map((x) => encode(x, seen));
+      const o = {};
+      for (const k in v) if (v[k] !== undefined && typeof v[k] !== 'function') o[k] = encode(v[k], seen);
+      return o;
+    }
+    function decode(v, refs) {
+      if (!v || typeof v !== 'object') return v;
+      if ('$n' in v) return Number(v.$n);
+      if ('$s' in v) return STATIC[v.$s];
+      if ('$r' in v) return refs[v.$r];
+      const o = Array.isArray(v) ? [] : {};
+      refs.push(o);
+      for (const k in v) o[k] = decode(v[k], refs);
+      return o;
+    }
+
+    Object.keys(audio).forEach((name) => {
+      const fn = audio[name];
+      if (typeof fn !== 'function' || ['unlock', 'tone', 'noise', 'init'].includes(name)) return;
+      audio[name] = function (...args) {
+        if (net.role === 'host' && net.conn) net.sfx.push([name, args]);
+        return fn.apply(this, args);
+      };
+    });
+
+    function netSend(dt) {
+      if (net.role !== 'host' || !net.conn || !net.conn.open || state.mode === 'title') return;
+      net.acc += dt;
+      const dc = net.conn.dataChannel;
+      if (net.acc < 0.05 || (dc && dc.bufferedAmount > 65536)) return;
+      net.acc = 0;
+      const data = Object.fromEntries(Object.entries(state).filter(([k]) => !SKIP.includes(k)));
+      const dom = MIRROR.map((id) => [$(id).className, $(id).innerHTML]);
+      net.conn.send(JSON.stringify({ st: encode(data, new Map()), side: other(state.userSide), dom, sfx: net.sfx.splice(0) }));
+    }
+
+    function applySnapshot(m) {
+      const mine = pick(state);
+      const prevPhase = state.phase;
+      Object.assign(state, decode(m.st, []), mine, { userSide: m.side });
+      if (state.phase === 'ready' && !['ready', 'gauge'].includes(prevPhase)) {
+        Object.assign(state, { aimX: 0, aimY: 0, buntMode: false });
+      }
+      const pit = getCurrentPitcher();
+      if (pit && !pit.pitches.includes(state.selectedPitch)) state.selectedPitch = pit.pitches[0];
+      MIRROR.forEach((id, i) => {
+        const [cls, html] = m.dom[i];
+        if ($(id).className !== cls) $(id).className = cls;
+        if ($(id).innerHTML !== html) $(id).innerHTML = html;
+      });
+      $('title-overlay').classList.add('hidden');
+      $('gameover-overlay').classList.toggle('hidden', state.mode !== 'gameover');
+      if (state.mode === 'gameover') {
+        const diff = (state.homeStats.r - state.awayStats.r) * (m.side === 'home' ? 1 : -1);
+        $('go-title').textContent = diff > 0 ? '🎉 승리!' : diff < 0 ? '패배' : '무승부';
+        $('btn-rematch').style.display = 'none';
+      } else $('btn-rematch').style.display = '';
+      m.sfx.forEach(([name, args]) => audio[name](...args));
+      syncHud();
+      syncDockButtons();
+      renderAbsCard();
+      if (state.phase === 'gauge') $('gauge-marker').style.left = `${state.gaugePos * 100}%`;
+    }
+
+    function guestTick(dt) {
+      if (state.mode !== 'playing' || state.phase === 'field') return;
+      const k = state.keys, step = 0.85 * dt;
+      const dx = (k.ArrowRight || k.KeyD ? 1 : 0) - (k.ArrowLeft || k.KeyA ? 1 : 0);
+      const dy = (k.ArrowUp || k.KeyW ? 1 : 0) - (k.ArrowDown || k.KeyS ? 1 : 0);
+      state.aimX = clamp(state.aimX + dx * step, -0.36, 0.36);
+      state.aimY = clamp(state.aimY + dy * step, -0.40, 0.40);
+      if (state.phase === 'pitch' && state.pitch) state.pitch.t += dt;
+    }
+
+    function sendInput(msg) {
+      if (!net.conn || !net.conn.open) return;
+      msg.p = pick(state);
+      msg.g = state.gaugePos;
+      msg.t = state.pitch ? state.pitch.t : 0;
+      net.conn.send(JSON.stringify(msg));
+    }
+
+    // 상대 입력은 상대 시점으로 잠깐 바꿔서 실행
+    function onRemote(m) {
+      if (state.mode !== 'playing') return;
+      const keep = { ...pick(state), userSide: state.userSide };
+      state.userSide = other(keep.userSide);
+      Object.assign(state, pick(m.p || state));
+      if (state.phase === 'gauge' && !isUserBatting()) state.gaugePos = m.g;
+      if (state.phase === 'pitch' && state.pitch && isUserBatting()) state.pitch.t = Math.min(m.t, state.pitch.dur);
+      try {
+        if (m.bp !== undefined) { if (!isUserBatting()) changePitcher(m.bp); }
+        else if (m.k) {
+          const held = state.keys[m.k];
+          net.onKey({ code: m.k, repeat: false, preventDefault() {} });
+          state.keys[m.k] = held;
+        } else handleAction(m.a, { dataset: { base: m.base } });
+      } finally {
+        Object.assign(state, keep);
+        state.lastDockedKey = '';
+        syncHud();
+        syncDockButtons();
+      }
+    }
+
+    function netReset() {
+      if (net.peer) net.peer.destroy();
+      Object.assign(net, { role: null, peer: null, conn: null });
+      state.pvp = false;
+    }
+
+    function wire(conn) {
+      net.conn = conn;
+      conn.on('open', () => {
+        status('연결됐어요!');
+        if (net.role !== 'host') return;
+        state.pvp = true;
+        $('sel-diff').value = 'normal';
+        startMatch();
+      });
+      conn.on('data', (d) => (net.role === 'host' ? onRemote : applySnapshot)(JSON.parse(d)));
+      conn.on('close', () => { alert('상대와 연결이 끊어졌어요.'); location.reload(); });
+    }
+
+    function online(role) {
+      if (!window.Peer) return status('연결 모듈을 불러오지 못했어요. 새로고침해 주세요.');
+      const code = role === 'host'
+        ? Math.random().toString(36).slice(2, 8).toUpperCase()
+        : $('room-code').value.trim().toUpperCase();
+      if (code.length !== 6) return status('6자리 방 코드를 입력해 주세요.');
+      audio.unlock();
+      netReset();
+      net.role = role;
+      status('서버에 접속 중…');
+      net.peer = role === 'host' ? new Peer('v26match-' + code) : new Peer();
+      net.peer.on('open', () => {
+        if (role === 'host') status(`방 코드 ${code} — 친구를 기다리는 중 (팀·이닝은 방장 설정)`);
+        else wire(net.peer.connect('v26match-' + code, { reliable: true }));
+      });
+      net.peer.on('connection', (c) => (net.conn ? c.close() : wire(c)));
+      net.peer.on('error', (e) => status(e.type === 'peer-unavailable' ? '그 코드의 방이 없어요.' : '연결 실패: ' + e.type));
+    }
+
+    $('btn-host').addEventListener('click', () => online('host'));
+    $('btn-join').addEventListener('click', () => online('guest'));
+    $('btn-start').addEventListener('click', () => { if (!net.conn) netReset(); });
+    ['btn-menu', 'btn-to-title'].forEach((id) => $(id).addEventListener('click', () => { if (net.conn) location.reload(); }));
+
+    // ===== 타격감 · 이펙트 (소리 이벤트에 연결해 온라인 상대에게도 표시) =====
+    const fx = { stop: 0, parts: [], rings: [], flash: 0, color: '255,255,255', lines: 0, fireworks: 0, next: 0, x: 0, y: 0 };
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fxCanvas = $('fx');
+    const g = fxCanvas.getContext('2d');
+
+    function burst(x, y, n, colors, speed) {
+      for (let i = 0; i < (calm ? n / 4 : n); i++) {
+        const a = Math.random() * Math.PI * 2, v = rand(0.25, 1) * speed;
+        fx.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.35, 1), c: colors[i % colors.length] });
+      }
+    }
+    const ring = (x, y, color, size) => fx.rings.push({ x, y, color, size, t: 0 });
+    function flash(color, power) { if (!calm) { fx.color = color; fx.flash = power; } }
+    function punch(scale) {
+      if (!calm) canvas.animate([{ transform: `scale(${scale})` }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' });
+    }
+    function contactPoint() {
+      try {
+        const L = getPitchSceneLayout(getCurrentBatter()), p = state.pitch;
+        return [L.zoneCenterX + p.finalX * L.pxPerMeterX, L.zoneY + L.zoneH - (p.finalY - L.zm.bottom) * L.pxPerMeterY];
+      } catch (e) { return [viewW / 2, viewH * 0.65]; }
+    }
+    function onSound(name, fn) {
+      const base = audio[name];
+      audio[name] = function (...args) { fn(...args); return base.apply(this, args); };
+    }
+
+    onSound('crack', (power = 0.6) => {
+      const [x, y] = contactPoint(), hard = power > 0.72;
+      fx.x = x; fx.y = y;
+      fx.stop = calm ? 0 : 0.04 + power * 0.09;
+      fx.lines = hard ? 0.45 : 0;
+      burst(x, y, 20 + power * 60, ['#fff', '#fde047', '#f97316'], 300 + power * 600);
+      ring(x, y, '#fff', 90 + power * 130);
+      flash('255,255,255', power * 0.55);
+      punch(1 + power * 0.09);
+      if (!calm) state.shake = Math.max(state.shake, power * 14);
+      if (navigator.vibrate) navigator.vibrate(hard ? [50, 30, 40] : 30);
+      if (!audio.muted) audio.tone(150, 45, 0.16, 'sine', 0.25 * power); // 묵직한 저음
+    });
+    onSound('hr', () => { fx.fireworks = 2.8; flash('251,191,36', 0.6); punch(1.1); });
+    onSound('strike', () => { const [x, y] = contactPoint(); ring(x, y, '#facc15', 70); });
+    onSound('glove', () => { const [x, y] = contactPoint(); burst(x, y, 10, ['#d6b98c'], 140); });
+    onSound('out', () => flash('239,68,68', 0.25));
+    onSound('safe', () => ring(viewW / 2, viewH / 2, '#22c55e', 180));
+
+    function fxTick(dt) {
+      const w = fxCanvas.clientWidth, h = fxCanvas.clientHeight;
+      if (fxCanvas.width !== w || fxCanvas.height !== h) { fxCanvas.width = w; fxCanvas.height = h; }
+      g.clearRect(0, 0, w, h);
+      if (fx.fireworks > 0) {
+        fx.fireworks -= dt; fx.next -= dt;
+        if (fx.next <= 0) {
+          fx.next = 0.22;
+          burst(rand(w * 0.15, w * 0.85), rand(h * 0.1, h * 0.4), 55, [['#fbbf24', '#38bdf8', '#f472b6', '#4ade80'][Math.floor(Math.random() * 4)], '#fff'], 260);
+        }
+      }
+      if (fx.lines > 0) {
+        fx.lines -= dt;
+        g.strokeStyle = `rgba(255,255,255,${Math.max(0, fx.lines)})`;
+        g.lineWidth = 3;
+        for (let i = 0; i < 36; i++) {
+          const a = i / 36 * Math.PI * 2 + rand(-0.05, 0.05), r = rand(130, 240);
+          g.beginPath();
+          g.moveTo(fx.x + Math.cos(a) * r, fx.y + Math.sin(a) * r);
+          g.lineTo(fx.x + Math.cos(a) * 1200, fx.y + Math.sin(a) * 1200);
+          g.stroke();
+        }
+      }
+      fx.rings = fx.rings.filter((r) => (r.t += dt) < 0.4);
+      fx.rings.forEach((r) => {
+        g.globalAlpha = 1 - r.t / 0.4; g.strokeStyle = r.color; g.lineWidth = 6;
+        g.beginPath(); g.arc(r.x, r.y, r.size * Math.sqrt(r.t / 0.4), 0, Math.PI * 2); g.stroke();
+      });
+      fx.parts = fx.parts.filter((q) => (q.life -= dt) > 0);
+      fx.parts.forEach((q) => {
+        q.vy += 420 * dt; q.x += q.vx * dt; q.y += q.vy * dt;
+        g.globalAlpha = Math.min(1, q.life * 2); g.strokeStyle = q.c; g.lineWidth = 3;
+        g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(q.x - q.vx * 0.025, q.y - q.vy * 0.025); g.stroke();
+      });
+      g.globalAlpha = 1;
+      if (fx.flash > 0.01) {
+        g.fillStyle = `rgba(${fx.color},${fx.flash})`; g.fillRect(0, 0, w, h);
+        fx.flash -= dt * 3;
+      }
+    }
+
+    // ===== 타이틀 · 리더보드 =====
+    const load = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } };
+    const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} };
+    let lastMode = 'title';
+
+    function watchResult() {
+      if (state.mode === 'gameover' && lastMode === 'playing') {
+        const diff = (state.homeStats.r - state.awayStats.r) * (state.userSide === 'home' ? 1 : -1);
+        const all = load('rm_rank', {});
+        const name = $('nick').value.trim() || '플레이어';
+        const me = Object.hasOwn(all, name) ? all[name] : { w: 0, l: 0, d: 0, pts: 0 };
+        const worth = state.pvp ? 3 : { easy: 1, normal: 2, hard: 3 }[state.diff] || 2;
+        if (diff > 0) { me.w++; me.pts += worth; } else if (diff < 0) me.l++; else { me.d++; me.pts += 1; }
+        all[name] = me;
+        save('rm_rank', all);
+      }
+      lastMode = state.mode;
+    }
+
+    function showRanking() {
+      const table = $('rank-table');
+      table.textContent = '';
+      const rows = Object.entries(load('rm_rank', {})).sort((a, b) => b[1].pts - a[1].pts || b[1].w - a[1].w).slice(0, 10);
+      const add = (cells, tag) => {
+        const tr = table.insertRow();
+        cells.forEach((c) => { const cell = document.createElement(tag); cell.textContent = c; tr.appendChild(cell); });
+      };
+      add(['순위', '닉네임', '승', '패', '무', '승점'], 'th');
+      rows.forEach(([n, r], i) => add([i + 1, n, r.w, r.l, r.d, r.pts], 'td'));
+      if (!rows.length) table.insertRow().insertCell().textContent = '아직 기록이 없어요. 한 경기를 끝까지 하면 올라와요.';
+      $('ranking').hidden = false;
+    }
+
+    $('nick').value = load('rm_nick', '');
+    $('btn-play').addEventListener('click', () => { save('rm_nick', $('nick').value.trim()); audio.unlock(); $('splash').hidden = true; });
+    $('btn-rank').addEventListener('click', showRanking);
+    $('btn-rank-close').addEventListener('click', () => { $('ranking').hidden = true; });
+    $('btn-splash').addEventListener('click', () => { netReset(); $('splash').hidden = false; });
+
+    // ===== 20. 앱 시작 (window.onload 보장) =====
+    window.onload = () => {
+      try {
+        resizeCanvas();
+        bindEvents();
+        requestAnimationFrame(gameLoop);
+      } catch (err) {
+        console.error('Initialization error:', err);
+      }
+    };
+  })();
+  </script>
+</body>
+</html>
