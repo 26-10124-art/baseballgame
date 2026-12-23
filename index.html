@@ -2200,7 +2200,7 @@
       const stamPenalty = (100 - getPitcherStamina()) * 0.085;
       const spdKmh = clamp(pit.baseVel + spec.spdMod - stamPenalty + rand(-1.8, 1.8), 116, 160);
       // 투구 체공 시간을 조금 늘려 공 궤적을 읽기 쉽게 조정 (~0.48s - 0.72s)
-      const flightDur = clamp(78 / spdKmh, 0.48, 0.72);
+      const flightDur = clamp(98 / spdKmh, 0.6, 0.9); // 표시 구속은 그대로, 날아오는 시간만 늘림
 
       // 제구 오차 적용
       const ctrlNorm = clamp((pit.ctrl || 80) / 100, 0.55, 0.98);
@@ -2883,8 +2883,10 @@
       const tx = isError ? bp.x + rand(-8.5, 8.5) : (opts.isRundown ? toFielder.x : bp.x);
       const ty = isError ? bp.y + rand(4.5, 11.5) : (opts.isRundown ? toFielder.y : bp.y);
       const dist = Math.hypot(tx - fromFielder.x, ty - fromFielder.y);
-      const spd = clamp(armSpd || 34, 24, 42);
-      const dur = clamp(dist / spd, 0.14, 1.45);
+      // 내야·외야 송구는 25% 느리게 (도루 저지·견제 송구는 그대로)
+      const slow = opts.isStealThrow || opts.isPickoffThrow ? 1 : 0.75;
+      const spd = clamp(armSpd || 34, 24, 42) * slow;
+      const dur = clamp(dist / spd, 0.14, 1.45 / slow);
 
       hb.heldBy = null;
       hb.x = fromFielder.x;
