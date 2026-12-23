@@ -1160,9 +1160,9 @@
       { pos: '2B', x: 9.8,   y: 35.0,       spd: 9.20, arm: 34.0 },
       { pos: '3B', x: -18.8, y: 23.0,       spd: 8.85, arm: 36.5 },
       { pos: 'SS', x: -9.8,  y: 35.0,       spd: 9.35, arm: 37.5 },
-      { pos: 'LF', x: -33.5, y: 69.0,       spd: 8.04, arm: 36.0 },
-      { pos: 'CF', x: 0,     y: 81.0,       spd: 8.38, arm: 38.5 },
-      { pos: 'RF', x: 33.5,  y: 69.0,       spd: 8.04, arm: 37.5 },
+      { pos: 'LF', x: -33.5, y: 69.0,       spd: 6.83, arm: 36.0 },
+      { pos: 'CF', x: 0,     y: 81.0,       spd: 7.12, arm: 38.5 },
+      { pos: 'RF', x: 33.5,  y: 69.0,       spd: 6.83, arm: 37.5 },
     ];
 
     // 구종 스펙 (실전 빠른 템포: flightS 기준 brisk 속도, breakX/Z는 미터 단위 변화량)
@@ -2200,7 +2200,7 @@
       const stamPenalty = (100 - getPitcherStamina()) * 0.085;
       const spdKmh = clamp(pit.baseVel + spec.spdMod - stamPenalty + rand(-1.8, 1.8), 116, 160);
       // 투구 체공 시간을 조금 늘려 공 궤적을 읽기 쉽게 조정 (~0.48s - 0.72s)
-      const flightDur = clamp(98 / spdKmh, 0.6, 0.9); // 표시 구속은 그대로, 날아오는 시간만 늘림
+      const flightDur = clamp(116 / spdKmh, 0.72, 1.05); // 표시 구속은 그대로, 날아오는 시간만 늘림
 
       // 제구 오차 적용
       const ctrlNorm = clamp((pit.ctrl || 80) / 100, 0.55, 0.98);
@@ -2261,7 +2261,7 @@
           ty = Math.max(0.18, zm.bottom - rand(0.09, 0.22));
         }
       }
-      const acc = state.diff === 'hard' ? 0.92 : state.diff === 'easy' ? 0.68 : 0.80;
+      const acc = state.diff === 'hard' ? 0.92 : state.diff === 'easy' ? 0.6 : 0.80;
       launchPitch(code, tx, ty, acc);
     }
 
@@ -2417,8 +2417,8 @@
       // 컨택 허용 범위 (타자 컨택트 능력치 및 난이도 반영)
       const conBonus = (bat.con - 75) * 0.0018;
       const diffScale = isUser
-        ? (state.diff === 'easy' ? 1.18 : state.diff === 'hard' ? 0.92 : 1.04)
-        : (state.diff === 'easy' ? 0.85 : state.diff === 'hard' ? 1.08 : 0.96);
+        ? (state.diff === 'easy' ? 1.4 : state.diff === 'hard' ? 0.92 : 1.04)
+        : (state.diff === 'easy' ? 0.72 : state.diff === 'hard' ? 1.08 : 0.96);
       const maxDist = (0.24 + conBonus) * diffScale;
       const maxTime = 0.24 * diffScale;
 
@@ -2884,7 +2884,7 @@
       const ty = isError ? bp.y + rand(4.5, 11.5) : (opts.isRundown ? toFielder.y : bp.y);
       const dist = Math.hypot(tx - fromFielder.x, ty - fromFielder.y);
       // 내야·외야 송구는 25% 느리게 (도루 저지·견제 송구는 그대로)
-      const slow = opts.isStealThrow || opts.isPickoffThrow ? 1 : 0.75;
+      const slow = opts.isStealThrow ? 0.7 : opts.isPickoffThrow ? 1 : 0.75; // 0.7 = 포수 도루 저지 송구
       const spd = clamp(armSpd || 34, 24, 42) * slow;
       const dur = clamp(dist / spd, 0.14, 1.45 / slow);
 
@@ -4516,7 +4516,7 @@
       }
 
       // 2) 유저 투구 제구 게이지 바 왕복
-      if (state.phase === 'gauge' && !isUserBatting()) {
+      if (state.phase === 'gauge' && (state.pvp || !isUserBatting())) {
         state.gaugePos += state.gaugeDir * dt * 1.45;
         if (state.gaugePos >= 1) { state.gaugePos = 1; state.gaugeDir = -1; }
         if (state.gaugePos <= 0) { state.gaugePos = 0; state.gaugeDir = 1; }
@@ -4717,6 +4717,7 @@
       $('sel-opp-team').innerHTML = opts;
       $('sel-my-team').value = 'LG';
       $('sel-opp-team').value = 'SS';
+      $('sel-diff').value = 'easy';
 
       $('btn-start').addEventListener('click', startMatch);
       $('btn-rematch').addEventListener('click', startMatch);
@@ -4876,7 +4877,10 @@
     function applySnapshot(m) {
       const mine = pick(state);
       const prevPhase = state.phase;
+      const bar = { gaugePos: state.gaugePos, gaugeDir: state.gaugeDir };
       Object.assign(state, decode(m.st, []), mine, { userSide: m.side });
+      // 참가자의 게이지는 자기 화면에서 부드럽게 움직이고, 누른 위치를 방장에게 보냄
+      if (prevPhase === 'gauge' && state.phase === 'gauge') Object.assign(state, bar);
       if (state.phase === 'ready' && !['ready', 'gauge'].includes(prevPhase)) {
         Object.assign(state, { aimX: 0, aimY: 0, buntMode: false });
       }
@@ -4909,6 +4913,14 @@
       state.aimX = clamp(state.aimX + dx * step, -0.36, 0.36);
       state.aimY = clamp(state.aimY + dy * step, -0.40, 0.40);
       if (state.phase === 'pitch' && state.pitch) state.pitch.t += dt;
+      if (state.phase === 'gauge' && !isUserBatting()) {
+        state.gaugePos += state.gaugeDir * dt * 1.45;
+        if (state.gaugePos >= 1) { state.gaugePos = 1; state.gaugeDir = -1; }
+        if (state.gaugePos <= 0) { state.gaugePos = 0; state.gaugeDir = 1; }
+        $('gauge-marker').style.left = `${state.gaugePos * 100}%`;
+        const pit = getCurrentPitcher(), sp = PITCH_SPECS[state.selectedPitch];
+        if (pit && sp) $('gauge-spd').textContent = `${Math.round(pit.baseVel + sp.spdMod)}km`;
+      }
     }
 
     function sendInput(msg) {
@@ -4954,7 +4966,7 @@
         status('연결됐어요!');
         if (net.role !== 'host') return;
         state.pvp = true;
-        $('sel-diff').value = 'normal';
+        $('sel-diff').value = 'easy';
         startMatch();
       });
       conn.on('data', (d) => (net.role === 'host' ? onRemote : applySnapshot)(JSON.parse(d)));
