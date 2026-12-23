@@ -876,8 +876,40 @@
     #rank-table { border-collapse:collapse; width:min(520px,100%); background:rgba(5,11,24,.9); font-variant-numeric:tabular-nums; }
     #rank-table th, #rank-table td { padding:9px 6px; text-align:center; border-bottom:1px solid #ffffff22; }
     #rank-table tr:nth-child(2) td { color:#fbbf24; font-weight:800; }
+  
+    /* ===== 읽기 쉬운 게임 UI ===== */
+    html, body, button, select, input { font-family:"Do Hyeon", "Noto Sans KR", sans-serif; }
+    .score-bug { background:#07142b; border-width:3px; border-radius:10px; }
+    .score-teams { min-width:124px; }
+    .team-row { font-size:17px; padding:6px 12px; font-weight:400; }
+    .team-score { font-size:23px; }
+    .inning-txt { font-size:15px; color:#fde047; }
+    .bso-wrap { font-size:13px; gap:3px; }
+    .dot { width:11px; height:11px; }
+    #matchup-pill { background:rgba(5,11,24,.92); border-radius:10px; }
+    .matchup-line { font-size:15px; }
+    .comm-line { font-size:13px; color:#fff; }
+    .mini-btn { font-size:14px; padding:8px 12px; }
+    .g-btn { font-size:18px; min-height:50px; padding:10px 18px; border:2px solid rgba(255,255,255,.55); border-radius:12px; font-weight:400; }
+    .g-btn.sm { font-size:15px; min-height:42px; padding:7px 12px; }
+    .g-btn.primary { font-size:23px; min-width:170px; min-height:60px; }
+    .g-btn.active-toggle { outline:4px solid #fde047; }
+    .pitch-chip { font-size:16px; min-height:44px; border-width:2px; border-radius:10px; }
+    .kbd { font-size:11px; opacity:.75; }
+    .pop-sub { font-size:19px; }
+    .overlay select { font-size:17px; padding:10px; }
+    .overlay label { font-size:15px; }
+    .info-box { font-size:14px; line-height:1.7; }
+    #turn-hint { align-self:center; max-width:100%; text-align:center; font-size:17px; padding:6px 16px; border-radius:99px; background:#fde047; color:#111827; pointer-events:none; }
+    #turn-hint:empty { display:none; }
+    @media (pointer:coarse) { .kbd { display:none; } }
+    @media (max-width:600px) {
+      .score-teams { min-width:96px; } .team-row { font-size:14px; padding:4px 8px; } .team-score { font-size:18px; }
+      .g-btn { font-size:16px; min-height:46px; padding:8px 12px; } .g-btn.primary { font-size:20px; min-width:130px; }
+      #turn-hint { font-size:14px; }
+    }
   </style>
-<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap" rel="stylesheet">
 </head>
 <body>
   <div id="app">
@@ -987,6 +1019,7 @@
 
     <!-- 하단 컨트롤 도크 -->
     <div id="bottom-dock">
+      <div id="turn-hint" aria-live="polite"></div>
       <div id="pitch-gauge-wrap">
         <span style="font-size:11px;font-weight:800;color:#fde047;">제구</span>
         <div class="gauge-track"><div class="gauge-marker" id="gauge-marker"></div></div>
@@ -1099,7 +1132,7 @@
     const BALL_RADIUS = 0.0366;      // 야구공 물리 반지름 (m)
     const ABS_PAD_FACTOR = 0.35;     // 타이트한 ABS 판정 여유폭 (선 밖 볼 판정 정확화)
     const WALL_HEIGHT = 3.2;         // 외야 담장 높이 (m)
-    const CATCH_ZONE_RADIUS = 2.6;   // 노란색 낙하 존 및 플라이/직선타 포구 허용 반경 (m)
+    const CATCH_ZONE_RADIUS = 1.8;   // 노란색 낙하 존 및 플라이/직선타 포구 허용 반경 (m)
     const RUNNER_SPD_FACTOR = 0.00385; // 주자 기본 속도 계수 (최대 ~9.60m/s, CF 수비수보다 살짝 느림)
     const BATTER_FIRST_BOOST = 1.16; // 타자주자 홈→1루 전력 질주 부스트
     const RUNDOWN_TAG_RADIUS = 2.55; // 런다운 태그 위험/아웃 반경 (m)
@@ -1127,9 +1160,9 @@
       { pos: '2B', x: 9.8,   y: 35.0,       spd: 9.20, arm: 34.0 },
       { pos: '3B', x: -18.8, y: 23.0,       spd: 8.85, arm: 36.5 },
       { pos: 'SS', x: -9.8,  y: 35.0,       spd: 9.35, arm: 37.5 },
-      { pos: 'LF', x: -33.5, y: 69.0,       spd: 9.35, arm: 36.0 },
-      { pos: 'CF', x: 0,     y: 81.0,       spd: 9.75, arm: 38.5 },
-      { pos: 'RF', x: 33.5,  y: 69.0,       spd: 9.35, arm: 37.5 },
+      { pos: 'LF', x: -33.5, y: 69.0,       spd: 8.04, arm: 36.0 },
+      { pos: 'CF', x: 0,     y: 81.0,       spd: 8.38, arm: 38.5 },
+      { pos: 'RF', x: 33.5,  y: 69.0,       spd: 8.04, arm: 37.5 },
     ];
 
     // 구종 스펙 (실전 빠른 템포: flightS 기준 brisk 속도, breakX/Z는 미터 단위 변화량)
@@ -4555,6 +4588,7 @@
         else if (net.role === 'guest') guestTick(dt); else update(dt);
         fxTick(dt);
         watchResult();
+        updateHint();
         render();
         netSend(dt);
       } catch (err) {
@@ -5075,6 +5109,17 @@
     $('btn-rank').addEventListener('click', showRanking);
     $('btn-rank-close').addEventListener('click', () => { $('ranking').hidden = true; });
     $('btn-splash').addEventListener('click', () => { netReset(); $('splash').hidden = false; });
+
+    function updateHint() {
+      let text = '';
+      if (state.mode === 'playing') {
+        const bat = isUserBatting();
+        if (state.phase === 'field') text = bat ? '주루 중: 진루할지 멈출지 고르세요' : '수비 중: 던질 루를 고르세요';
+        else if (bat) text = '내 공격: 조준을 공에 맞추고 스윙!';
+        else text = state.phase === 'gauge' ? '바가 가운데일 때 릴리스!' : '내 수비: 구종 선택 → 코스 조준 → 투구';
+      }
+      if ($('turn-hint').textContent !== text) $('turn-hint').textContent = text;
+    }
 
     // ===== 20. 앱 시작 (window.onload 보장) =====
     window.onload = () => {
